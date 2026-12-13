@@ -2,234 +2,49 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>JasaGambar · Jasa gambar MEP, arsitektur, dan struktur</title>
 <meta name="description" content="Marketplace yang mempertemukan drafter dan engineer freelance dengan kontraktor yang butuh gambar MEP, arsitektur, dan struktur. Pembayaran aman lewat rekber.">
+<meta name="theme-color" content="#0B1F5C">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JasaGambar">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--mut:light-dark(#59626a,#9db0ba);--pan:light-dark(#e3ecf0,#172630);--line:light-dark(#d3dde2,#2a3c46);--red:light-dark(#e3120b,#ff5a4e);--sl:light-dark(#2e6f8e,#86c0dc);--ok:light-dark(#1d7a46,#6fd39b)}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.1;margin:0}
-h1{font-size:clamp(32px,5.5vw,52px)}h2{font-size:clamp(24px,3.4vw,32px)}h3{font-size:18px}
-a{color:var(--sl)}p{margin:.4em 0}
-.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
-header{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line)}
-.bar{display:flex;align-items:center;gap:12px;min-height:62px}
-.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:19px;color:var(--ink);text-decoration:none}
-.logo i{width:12px;height:26px;background:var(--red)}
-.bar nav{margin-inline-start:auto;display:flex;gap:6px;align-items:center}
-.bar nav a{color:var(--mut);text-decoration:none;padding:8px 10px;font-weight:500}
-button,.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
-.pri{background:var(--red);border-color:var(--red);color:#fff}
-.sec{background:var(--sl);border-color:var(--sl);color:light-dark(#fff,#10191e)}
-:focus-visible{outline:3px solid var(--sl);outline-offset:2px}
-.hero{background:var(--pan);padding:44px 0}
-.hero .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:30px;align-items:center}
-.hero p{color:var(--mut);font-size:18px;max-width:58ch}
-.hero svg{width:100%;height:auto;background:var(--bg);border-radius:10px}
-.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
-.stats{display:flex;gap:30px;flex-wrap:wrap;margin-top:22px}
-.stats b{display:block;font:600 30px "Source Serif 4",serif}.stats span{color:var(--mut);font-size:14px}
-section{padding:36px 0}
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:14px 0 18px;overflow-x:auto}
-.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--mut)}
-.tabs button.on{color:var(--ink);border-color:var(--red)}
-.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
-.chip{min-height:38px;padding:0 14px;border-radius:19px;font-weight:500}
-.chip.on{background:var(--sl);border-color:var(--sl);color:light-dark(#fff,#10191e)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
-.card{border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:8px;background:var(--bg);text-align:start;font:inherit;color:inherit;cursor:pointer}
-.card:hover{border-color:var(--sl)}
-.meta{display:flex;gap:6px 14px;flex-wrap:wrap;color:var(--mut);font-size:14px}.meta b{color:var(--ink)}
-.tags{display:flex;gap:6px;flex-wrap:wrap}.tag{font-size:13px;padding:2px 9px;border-radius:12px;background:var(--pan)}
-.row{display:flex;gap:12px;align-items:center}
-.av{width:44px;height:44px;border-radius:50%;background:var(--sl);color:light-dark(#fff,#10191e);display:grid;place-items:center;font-weight:700;flex:none}
-.empty{grid-column:1/-1;padding:36px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:8px}
-.note{font-size:13px;color:var(--mut);margin-top:10px}
-.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin-top:16px}
-.how div{border-top:5px solid var(--sl);padding-top:10px}.how div:last-child{border-color:var(--red)}
-.how b{display:block;margin-bottom:4px}
-.dlg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;place-items:center;z-index:50;padding:16px}
-.dlg.open{display:grid}
-.dlg .box{background:var(--bg);border-radius:10px;padding:24px;width:min(480px,100%);display:flex;flex-direction:column;gap:12px}
-.roles{display:grid;gap:10px}
-.roles button{height:auto;padding:16px;flex-direction:column;align-items:flex-start;text-align:start;gap:2px;font-weight:400}
-.roles button b{font-size:17px}.roles button span{color:var(--mut);font-size:14px}
-footer{border-top:1px solid var(--line);padding:24px 0;color:var(--mut);font-size:14px}
-@media(prefers-reduced-motion:no-preference){.card{transition:border-color .15s}}
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,1,0" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header><div class="wrap bar">
-  <a class="logo" href="#"><i></i>JasaGambar</a>
-  <nav><a href="#jelajah">Jelajahi</a><a href="#cara">Cara kerja</a><button class="pri" data-app>Unduh aplikasi</button></nav>
+<header class="top"><div class="wrap bar">
+  <a class="brand" href="#/"><span class="lg" data-logo></span>JasaGambar</a>
+  <nav>
+    <a href="#/" data-nav="proyek">Proyek</a>
+    <a href="#/pekerja" data-nav="pekerja">Pekerja</a>
+    <button class="btn pri sm" data-app>Unduh aplikasi</button>
+  </nav>
 </div></header>
 
-<div class="hero"><div class="wrap g">
-  <div>
-    <h1 id="htitle">Gambar MEP, arsitektur, dan struktur dikerjakan oleh orang yang tepat</h1>
-    <p id="hsub">Kontraktor memasang proyek gambar, dari wiring diagram panel sampai gambar kerja struktur. Drafter dan engineer mengirim penawaran, dan pembayaran ditahan di rekber sampai hasil diterima.</p>
-    <div class="acts"><button class="pri" data-app id="hcta">Daftar lewat aplikasi</button><a class="btn" href="#jelajah">Lihat pratinjau</a></div>
-    <div class="stats" id="stats"></div>
-  </div>
-  <svg viewBox="0 0 520 360" role="img" aria-label="Ilustrasi single line diagram panel listrik">
-    <g fill="none" stroke="currentColor" stroke-width="2.5">
-      <path d="M260 26v46"/><circle cx="260" cy="86" r="14"/><path d="M260 100v34"/>
-      <path d="M70 134h380" stroke="#e3120b" stroke-width="6"/>
-      <g stroke="#2e6f8e" stroke-width="3"><path d="M100 174l14-22M190 174l14-22M280 174l14-22M370 174l14-22M450 174l14-22"/></g>
-      <path d="M100 134v40M190 134v40M280 134v40M370 134v40M450 134v40M100 190v70M190 190v70M280 190v70M370 190v70M450 190v70"/>
-      <path d="M88 260h24M93 268h14M178 260h24M183 268h14M268 260h24M273 268h14M358 260h24M363 268h14M438 260h24M443 268h14"/>
-    </g>
-    <g font-family="Inter,sans-serif" font-size="13" fill="currentColor" text-anchor="middle">
-      <text x="100" y="300">Lampu</text><text x="190" y="300">Stop kontak</text><text x="280" y="300">AC</text><text x="370" y="300">Pompa</text><text x="450" y="300">Cadangan</text>
-      <text x="320" y="56" text-anchor="start">Dari PLN</text><text x="142" y="124" fill="#e3120b" font-weight="600">Busbar panel</text>
-    </g>
-  </svg>
-</div></div>
+<main id="view"><div class="wrap"><div class="empty">Memuat…</div></div></main>
 
-<section id="jelajah"><div class="wrap">
-  <h2>Pratinjau marketplace</h2>
-  <div class="tabs"><button data-tab="proyek" class="on">Proyek terbuka</button><button data-tab="talenta">Talenta</button></div>
-  <div class="filters" id="cats"></div>
-  <div class="grid" id="list"><div class="empty">Memuat…</div></div>
-  <p class="note" id="srcnote"></p>
-</div></section>
+<footer class="foot"><div class="wrap">
+  <div class="brand small"><span class="lg" data-logo></span>JasaGambar</div>
+  <p>Marketplace gambar teknik MEP, arsitektur, dan struktur. Dana aman di rekber sampai hasil diterima.</p>
+  <p><a href="privasi.html">Kebijakan Privasi</a> · <a href="hapus-akun.html">Hapus akun</a></p>
+</div></footer>
 
-<section id="cara" style="background:var(--pan)"><div class="wrap">
-  <h2>Cara kerja</h2>
-  <div class="how">
-    <div><b>Pasang proyek</b>Pemberi kerja menulis lingkup, budget, deadline, dan melampirkan file referensi.</div>
-    <div><b>Terima penawaran</b>Pekerja mengirim harga dan waktu. Bandingkan, lalu pilih satu.</div>
-    <div><b>Dana ke rekber</b>Pembayaran lewat QRIS, VA, atau e-wallet ditahan dulu, pekerja mulai menggambar.</div>
-    <div><b>Revisi dan chat</b>Kirim hasil, minta revisi, bertukar file langsung di aplikasi.</div>
-    <div><b>Serah terima</b>Hasil dikonfirmasi, dana langsung masuk ke saldo pekerja dan bisa ditarik ke rekening.</div>
-  </div>
-</div></section>
-
-<footer><div class="wrap">Pendaftaran, penawaran, chat, dan pembayaran hanya tersedia di aplikasi Android.</div></footer>
-
-<div class="dlg" id="roleDlg"><div class="box">
-  <h2>Masuk sebagai apa?</h2>
-  <div class="roles">
-    <button data-role="pekerja"><b>Pekerja</b><span>Drafter atau engineer yang mencari proyek gambar.</span></button>
-    <button data-role="pemberi"><b>Pemberi kerja</b><span>Kontraktor atau perusahaan yang butuh gambar dikerjakan.</span></button>
-  </div>
-</div></div>
-
-<div class="dlg" id="appDlg"><div class="box">
-  <h2>Lanjutkan di aplikasi</h2>
-  <p id="appMsg">Pendaftaran akun, pasang proyek, kirim penawaran, chat, dan pembayaran rekber dilakukan di aplikasi Android. Masuk cukup dengan akun Google.</p>
+<div class="dlg" id="appDlg" role="dialog" aria-modal="true" aria-labelledby="appTitle"><div class="box">
+  <div class="dico"><span class="ms">smartphone</span></div>
+  <h2 id="appTitle">Lanjutkan di aplikasi</h2>
+  <p id="appMsg"></p>
   <div class="acts" id="appLinks"></div>
-  <button id="appClose">Tutup</button>
+  <div class="ios" id="iosTip"></div>
+  <button class="btn ghost" id="appClose">Tutup</button>
 </div></div>
 
-<script type="module">
-import { firebaseConfig, PLAY_STORE_URL, APK_URL } from "./firebase-config.js";
-const $ = (s) => document.querySelector(s);
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const rp = (n) => Number(n) > 0 ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n) : "Nego";
-const fd = (s) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ""); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "-"; };
-const ini = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
-const CATS = ["MEP", "Arsitektur", "Struktur"];
-
-const SAMPLE = {
-  projects: [
-    { id: "s1", title: "Wiring diagram panel LVMDP dan 6 SDP gedung kantor", category: "MEP", discipline: "Elektrikal", jobType: "Wiring diagram panel", budget: 6000000, deadline: "2027-01-10", ownerName: "PT Sinar Teknik", offerCount: 3 },
-    { id: "s2", title: "Sistem air bersih dan air kotor toilet ruko 3 lantai", category: "MEP", discipline: "Plumbing", jobType: "Sistem air bersih", budget: 3500000, deadline: "2026-12-30", ownerName: "CV Tirta Bangun", offerCount: 1 },
-    { id: "s3", title: "Gambar kerja arsitektur rumah tinggal 2 lantai", category: "Arsitektur", discipline: "Gambar kerja", jobType: "Gambar kerja arsitektur", budget: 7500000, deadline: "2027-01-20", ownerName: "Griya Karya", offerCount: 2 },
-    { id: "s4", title: "Detail penulangan pelat dan balok gudang", category: "Struktur", discipline: "Beton bertulang", jobType: "Detail penulangan", budget: 5000000, deadline: "2027-01-05", ownerName: "PT Kokoh Abadi", offerCount: 0 },
-  ],
-  talents: [
-    { id: "t1", name: "Andi Prasetyo", headline: "Drafter elektrikal, spesialis panel", categories: ["MEP"], software: ["AutoCAD", "ETAP"], years: 7, rate: 350000, city: "Bekasi" },
-    { id: "t2", name: "Siti Rahmawati", headline: "Engineer plumbing dan fire protection", categories: ["MEP"], software: ["AutoCAD", "Revit"], years: 5, rate: 300000, city: "Surabaya" },
-    { id: "t3", name: "Dimas Saputra", headline: "Arsitek, gambar kerja dan rendering", categories: ["Arsitektur"], software: ["ArchiCAD", "Lumion"], years: 6, rate: 400000, city: "Yogyakarta" },
-    { id: "t4", name: "Rudi Hartono", headline: "Engineer struktur beton dan baja", categories: ["Struktur"], software: ["ETABS", "SAP2000", "Tekla"], years: 10, rate: 600000, city: "Medan" },
-  ],
-};
-
-const S = { role: localStorage.getItem("jg-role") || "", tab: "proyek", cat: "", projects: [], talents: [], sample: true };
-
-function applyRole() {
-  const pk = S.role === "pekerja";
-  $("#htitle").textContent = pk ? "Dapatkan proyek gambar dari kontraktor di seluruh Indonesia" : S.role ? "Temukan drafter dan engineer untuk gambar proyek Anda" : $("#htitle").textContent;
-  $("#hsub").textContent = pk
-    ? "Lihat proyek MEP, arsitektur, dan struktur yang sedang mencari pekerja. Kirim penawaran dan terima pembayaran yang dijamin rekber."
-    : S.role ? "Pasang proyek, bandingkan penawaran, dan bayar dengan aman. Dana baru dicairkan setelah Anda menerima hasil gambar." : $("#hsub").textContent;
-  $("#hcta").textContent = pk ? "Daftar sebagai pekerja" : S.role ? "Pasang proyek di aplikasi" : "Daftar lewat aplikasi";
-  S.tab = pk ? "proyek" : S.role ? "talenta" : S.tab;
-  document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab));
-}
-
-const DEFAULT_MSG = document.querySelector("#appMsg").textContent;
-function openApp(msg) {
-  $("#appMsg").textContent = msg || DEFAULT_MSG;
-  const links = [];
-  if (PLAY_STORE_URL) links.push(`<a class="btn pri" href="${esc(PLAY_STORE_URL)}" rel="noopener">Buka di Google Play</a>`);
-  if (APK_URL) links.push(`<a class="btn" href="${esc(APK_URL)}" rel="noopener">Unduh APK</a>`);
-  if (!links.length) links.push(`<span class="note">Aplikasi segera tersedia di Google Play.</span>`);
-  $("#appLinks").innerHTML = links.join("");
-  $("#appDlg").classList.add("open");
-}
-
-function render() {
-  $("#cats").innerHTML = ["", ...CATS].map((c) => `<button class="chip${S.cat === c ? " on" : ""}" data-cat="${c}">${c || "Semua"}</button>`).join("");
-  const el = $("#list");
-  if (S.tab === "proyek") {
-    const l = S.projects.filter((p) => !S.cat || p.category === S.cat);
-    el.innerHTML = l.length ? l.map((p) => `<button class="card" data-open="Kirim penawaran untuk proyek ini lewat aplikasi."><h3>${esc(p.title)}</h3>
-      <div class="tags">${[p.category, p.discipline, p.jobType].filter(Boolean).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
-      <div class="meta"><span>Budget <b>${rp(p.budget)}</b></span><span>Deadline <b>${fd(p.deadline)}</b></span></div>
-      <div class="meta"><span>${esc(p.ownerName)}</span><span>${Number(p.offerCount) || 0} penawaran</span></div></button>`).join("") : `<div class="empty">Belum ada proyek terbuka di kategori ini.</div>`;
-  } else {
-    const l = S.talents.filter((t) => !S.cat || (t.categories || []).includes(S.cat));
-    el.innerHTML = l.length ? l.map((t) => `<button class="card" data-open="Lihat portofolio lengkap dan hubungi pekerja ini lewat aplikasi."><div class="row"><div class="av">${esc(ini(t.name))}</div><div><h3>${esc(t.name)}</h3><div class="meta">${esc(t.headline || "Drafter / engineer")}</div></div></div>
-      <div class="tags">${[...(t.categories || []), ...(t.software || []).slice(0, 4)].map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>
-      <div class="meta"><span>${esc(t.city || "-")}</span><span><b>${Number(t.years) || 0}</b> th pengalaman</span><span>Mulai <b>${rp(t.rate)}</b></span></div></button>`).join("") : `<div class="empty">Belum ada talenta di kategori ini.</div>`;
-  }
-  $("#stats").innerHTML = `<div><b>${S.projects.length}</b><span>proyek terbuka</span></div><div><b>${S.talents.length}</b><span>talenta terdaftar</span></div>`;
-  $("#srcnote").textContent = S.sample ? "Data di atas adalah contoh. Data asli tampil setelah website dihubungkan ke Firebase." : "Hanya pratinjau. Detail lengkap dan semua aksi ada di aplikasi.";
-}
-
-document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-app],[data-open],[data-cat],[data-tab],[data-role],#appClose");
-  if (!t) return;
-  if (t.id === "appClose") $("#appDlg").classList.remove("open");
-  else if (t.dataset.role) { S.role = t.dataset.role; try { localStorage.setItem("jg-role", S.role); } catch {} $("#roleDlg").classList.remove("open"); applyRole(); render(); }
-  else if (t.dataset.tab) { S.tab = t.dataset.tab; document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b === t)); render(); }
-  else if (t.dataset.cat !== undefined) { S.cat = t.dataset.cat; render(); }
-  else openApp(t.dataset.open || "");
-});
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#appDlg").classList.remove("open"); });
-
-if (!S.role) $("#roleDlg").classList.add("open");
-applyRole();
-
-async function load() {
-  if (String(firebaseConfig.projectId).includes("GANTI")) {
-    Object.assign(S, { projects: SAMPLE.projects, talents: SAMPLE.talents, sample: true });
-    return render();
-  }
-  try {
-    const V = "12.19.0";
-    const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
-    const { getFirestore, collection, query, where, orderBy, limit, getDocs } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
-    const db = getFirestore(initializeApp(firebaseConfig));
-    const [ps, ts] = await Promise.all([
-      getDocs(query(collection(db, "projects"), where("status", "==", "terbuka"), orderBy("createdAt", "desc"), limit(60))),
-      getDocs(query(collection(db, "users"), where("role", "==", "pekerja"), limit(60))),
-    ]);
-    S.projects = ps.docs.map((d) => ({ id: d.id, ...d.data() }));
-    S.talents = ts.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.years || 0) - (a.years || 0));
-    S.sample = false;
-  } catch (err) {
-    console.error(err);
-    Object.assign(S, { projects: SAMPLE.projects, talents: SAMPLE.talents, sample: true });
-  }
-  render();
-}
-load();
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
