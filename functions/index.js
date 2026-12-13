@@ -181,7 +181,8 @@ exports.midtransNotification = onRequest({ secrets: [MIDTRANS_SERVER_KEY] }, asy
   const b = req.body || {};
   const expected = crypto.createHash("sha512")
     .update(`${b.order_id}${b.status_code}${b.gross_amount}${MIDTRANS_SERVER_KEY.value()}`).digest("hex");
-  if (!b.signature_key || b.signature_key !== expected) { res.status(401).send("Invalid signature"); return; }
+  // Tanda tangan salah (termasuk tombol "Test notification URL" di dashboard): abaikan tanpa memproses apa pun.
+  if (!b.signature_key || b.signature_key !== expected) { logger.warn("Notifikasi diabaikan: tanda tangan tidak cocok", { orderId: b.order_id }); res.json({ ok: true, ignored: true }); return; }
 
   const m = /^JG-([A-Za-z0-9_-]+)-\d+$/.exec(String(b.order_id || ""));
   if (!m) { res.json({ ok: true, ignored: true }); return; }
