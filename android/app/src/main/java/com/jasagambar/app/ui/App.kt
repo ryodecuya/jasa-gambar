@@ -77,6 +77,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
@@ -100,9 +101,15 @@ fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_LON
 fun errText(e: Throwable): String = e.message?.takeIf { it.isNotBlank() } ?: "Terjadi kesalahan. Coba lagi."
 
 suspend fun signInWithGoogle(ctx: Context) {
-    val option = GetSignInWithGoogleOption.Builder(ctx.getString(R.string.default_web_client_id)).build()
-    val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-    val result = CredentialManager.create(ctx).getCredential(ctx, request)
+    val clientId = ctx.getString(R.string.default_web_client_id)
+    val manager = CredentialManager.create(ctx)
+    // Utamakan lembar pilih akun Google; bila perangkat tidak menyediakannya, pakai opsi ID Google biasa.
+    val result = try {
+        manager.getCredential(ctx, GetCredentialRequest.Builder().addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build()).build())
+    } catch (e: NoCredentialException) {
+        val option = GetGoogleIdOption.Builder().setServerClientId(clientId).setFilterByAuthorizedAccounts(false).setAutoSelectEnabled(false).build()
+        manager.getCredential(ctx, GetCredentialRequest.Builder().addCredentialOption(option).build())
+    }
     val cred = result.credential
     if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
         val google = GoogleIdTokenCredential.createFrom(cred.data)
@@ -186,13 +193,7 @@ fun Welcome(role: String, onRole: (String) -> Unit) {
                         try { signInWithGoogle(ctx) }
                         catch (ce: GetCredentialCancellationException) { /* dibatalkan pengguna */ }
                         catch (ne: NoCredentialException) {
-                            // Belum ada akun Google di perangkat: buka layar tambah akun.
-                            toast(ctx, "Belum ada akun Google di perangkat ini. Tambahkan akun Google, lalu coba lagi.")
-                            runCatching {
-                                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_ADD_ACCOUNT)
-                                    .putExtra(android.provider.Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google"))
-                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                            }
+                            toast(ctx, "Akun Google tidak bisa dipakai untuk aplikasi ini. Pastikan ada akun Google di perangkat dan SHA-1 aplikasi sudah terdaftar di Firebase.")
                         }
                         catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, "Gagal masuk: ${errText(e)}") }
                         busy = false
