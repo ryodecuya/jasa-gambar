@@ -85,7 +85,7 @@ fun TalentCard(p: UserProfile, onClick: () -> Unit) {
     AppCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Avatar(p.shownName(), 52)
+                ProfileAvatar(p, 52)
                 Column(Modifier.weight(1f)) {
                     Text(p.shownName(), style = MaterialTheme.typography.titleMedium, maxLines = 1)
                     Text(p.headline.ifBlank { "Drafter / engineer" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -117,7 +117,7 @@ fun TalentDetail(id: String, me: UserProfile, nav: NavHostController) {
         BackBar("Profil pekerja", nav)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Avatar(t.shownName(), 72)
+                ProfileAvatar(t, 72)
                 Column {
                     Text(t.shownName(), style = MaterialTheme.typography.headlineSmall)
                     Text(t.headline.ifBlank { "Drafter / engineer" }, color = MaterialTheme.colorScheme.onSurfaceVariant)

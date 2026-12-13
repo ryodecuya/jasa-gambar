@@ -165,7 +165,10 @@ fun ProjectCard(p: Project, onClick: () -> Unit) {
                     Meta(Icons.Rounded.Groups, "${p.offerCount} penawaran")
                 }
             }
-            Meta(Icons.Rounded.Business, p.ownerName.ifBlank { "Pemberi kerja" })
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Avatar(p.ownerName.ifBlank { "Pemberi kerja" }, 24, p.ownerPhoto, square = true)
+                Text(p.ownerName.ifBlank { "Pemberi kerja" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
         }
     }
 }
@@ -211,7 +214,18 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
             Text(project.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 StatusBadge(project.status)
-                Text(project.ownerName, style = MaterialTheme.typography.bodySmall)
+            }
+            val owner by remember(project.ownerId) { Repo.profile(project.ownerId) }.collectAsState(initial = null)
+            AppCard(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    owner?.let { ProfileAvatar(it, 48) } ?: Avatar(project.ownerName, 48, project.ownerPhoto, square = true)
+                    Column(Modifier.weight(1f)) {
+                        Text("Dipasang oleh", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(owner?.shownName() ?: project.ownerName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        val sub = listOf(owner?.field.orEmpty(), owner?.city.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
             }
             Steps(project.status)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -336,7 +350,7 @@ private fun OfferRow(o: Offer, cheapest: Boolean, fastest: Boolean, canChoose: B
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.clickable(onClick = onProfile)) {
-                Avatar(o.freelancerName, 36)
+                Avatar(o.freelancerName, 40, o.freelancerPhoto)
                 Text(o.freelancerName, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(Catalog.offerLabel[o.status] ?: o.status, style = MaterialTheme.typography.bodySmall)
             }
@@ -481,7 +495,7 @@ fun PostProject(editId: String, me: UserProfile, nav: NavHostController) {
                             val all = files + uploaded
                             if (e == null) {
                                 val id = Repo.newProjectId()
-                                Repo.createProject(id, Project(ownerName = me.shownName(), title = title.trim(), category = cat, discipline = disc, jobType = type, scope = scope_.trim(), budget = b, deadline = deadline, files = all))
+                                Repo.createProject(id, Project(ownerName = me.shownName(), ownerPhoto = me.photoUrl, title = title.trim(), category = cat, discipline = disc, jobType = type, scope = scope_.trim(), budget = b, deadline = deadline, files = all))
                                 toast(ctx, "Proyek dipasang")
                                 nav.popBackStack(); nav.navigate(Routes.project(id))
                             } else {

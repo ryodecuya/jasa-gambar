@@ -11,6 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
@@ -85,6 +88,18 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
     var field by remember { mutableStateOf(p.field) }
     var phone by remember(priv) { mutableStateOf(priv?.phone ?: "") }
     var busy by remember { mutableStateOf(false) }
+    var photo by remember { mutableStateOf(p.photoUrl) }
+    var uploading by remember { mutableStateOf(false) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            uploading = true
+            scope.launch {
+                try { photo = Repo.uploadPhoto(ctx, uri) }
+                catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, "Gagal mengunggah foto: ${errText(e)}") }
+                uploading = false
+            }
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp),
@@ -94,6 +109,28 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
             if (existing != null) "Ubah profil" else if (pekerja) "Lengkapi profil pekerja" else "Lengkapi profil pemberi kerja",
             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
         )
+        AppCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Avatar(if (pekerja) name else company.ifBlank { name }, 84, photo, square = !pekerja)
+                    if (uploading) CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (pekerja) "Foto profil" else "Logo perusahaan", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (pekerja) "Wajah terlihat jelas membuat pemberi kerja lebih yakin memilih Anda."
+                        else "Logo resmi membuat drafter dan engineer lebih yakin mengirim penawaran.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(enabled = !uploading, onClick = {
+                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) {
+                        Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                        Text(if (photo.isBlank()) (if (pekerja) "Pilih foto" else "Unggah logo") else "Ganti")
+                    }
+                }
+            }
+        }
         OutlinedTextField(name, { name = it }, label = { Text("Nama lengkap") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         if (pekerja) {
             OutlinedTextField(headline, { headline = it }, label = { Text("Keahlian utama") }, placeholder = { Text("Contoh: Drafter elektrikal, spesialis panel") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -123,6 +160,7 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
             enabled = !busy,
             modifier = Modifier.fillMaxWidth().height(50.dp),
             onClick = {
+                if (uploading) { toast(ctx, "Tunggu foto selesai diunggah."); return@Button }
                 if (name.isBlank()) { toast(ctx, "Isi nama lengkap."); return@Button }
                 if (!pekerja && company.isBlank()) { toast(ctx, "Isi nama perusahaan."); return@Button }
                 if (pekerja && cats.isEmpty()) { toast(ctx, "Pilih minimal satu bidang."); return@Button }
@@ -133,7 +171,7 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
                         Repo.savePrivate((priv ?: PrivateInfo()).copy(email = user?.email ?: priv?.email ?: "", phone = phone.trim()))
                         Repo.saveProfile(
                             p.copy(
-                                role = role, name = name.trim(), city = city.trim(), bio = bio.trim(),
+                                role = role, photoUrl = photo, name = name.trim(), city = city.trim(), bio = bio.trim(),
                                 headline = headline.trim(), categories = cats, disciplines = discs, software = soft,
                                 years = years.toLongOrNull() ?: 0, rate = rate.toLongOrNull() ?: 0, certs = certs.trim(),
                                 company = company.trim(), field = field.trim(),
@@ -166,7 +204,7 @@ fun Account(me: UserProfile, nav: NavHostController) {
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.25f)).padding(3.dp)) { Avatar(me.shownName(), 64) }
+                    Box(Modifier.clip(if (pekerja) CircleShape else RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.25f)).padding(3.dp)) { ProfileAvatar(me, 64) }
                     Column(Modifier.weight(1f)) {
                         Text(me.shownName(), style = MaterialTheme.typography.titleLarge, color = Color.White)
                         Text((if (pekerja) "Pekerja" else "Pemberi kerja") + if (me.city.isNotBlank()) " · ${me.city}" else "", color = Color.White.copy(alpha = 0.85f))

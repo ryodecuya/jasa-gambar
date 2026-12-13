@@ -268,14 +268,29 @@ private val avatarPalette = listOf(
     listOf(Color(0xFFE5484D), Color(0xFFFF8A8E)),
 )
 
+/** Foto profil atau logo; tanpa foto tampil inisial berwarna. `square` = bentuk logo perusahaan. */
 @Composable
-fun Avatar(name: String, dim: Int = 44) {
+fun Avatar(name: String, dim: Int = 44, url: String = "", square: Boolean = false) {
     val colors = avatarPalette[(name.hashCode() and 0x7fffffff) % avatarPalette.size]
+    val shape = if (square) RoundedCornerShape((dim * 0.28f).dp) else CircleShape
     Box(
-        Modifier.size(dim.dp).clip(CircleShape).background(Brush.linearGradient(colors)),
+        Modifier.size(dim.dp).clip(shape).background(Brush.linearGradient(colors)),
         contentAlignment = Alignment.Center,
-    ) { Text(initials(name), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (dim / 2.8f).sp) }
+    ) {
+        Text(initials(name), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (dim / 2.8f).sp)
+        if (url.startsWith("https://")) {
+            coil3.compose.AsyncImage(
+                model = url, contentDescription = name, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+    }
 }
+
+/** Avatar milik profil: pemberi kerja tampil sebagai logo kotak membulat. */
+@Composable
+fun ProfileAvatar(p: com.jasagambar.app.data.UserProfile, dim: Int = 44) =
+    Avatar(p.shownName(), dim, p.photoUrl, square = p.role == com.jasagambar.app.data.ROLE_PEMBERI)
 
 fun statusColor(status: String): Color = when (status) {
     "terbuka" -> Ok

@@ -1,6 +1,13 @@
 package com.jasagambar.app.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
@@ -117,7 +124,7 @@ object Repo {
         db.collection("projects").document(p.id).collection("offers").document(uid).set(
             Offer(
                 projectId = p.id, projectTitle = p.title, ownerId = p.ownerId, freelancerId = uid,
-                freelancerName = me.shownName(), price = price, days = days, note = note, status = "menunggu",
+                freelancerName = me.shownName(), freelancerPhoto = me.photoUrl, price = price, days = days, note = note, status = "menunggu",
                 createdAt = existing?.createdAt?.takeIf { it > 0 } ?: now, updatedAt = now,
             )
         ).await()
@@ -258,6 +265,28 @@ object Repo {
         val ref = storage.reference.child("users/$uid/$folder/${System.currentTimeMillis()}_$safe")
         ref.putFile(uri, StorageMetadata.Builder().setContentType(type).build()).await()
         return FileRef(url = ref.downloadUrl.await().toString(), path = ref.path, name = name, type = type)
+    }
+
+    /** Foto profil / logo: diperkecil ke maks 640 px (JPEG) lalu diunggah ke folder publik avatar. */
+    suspend fun uploadPhoto(ctx: Context, uri: Uri): String {
+        val bytes = withContext(Dispatchers.IO) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 640) sample *= 2
+            val src = ctx.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: error("Gambar tidak bisa dibaca")
+            val scale = 640f / maxOf(src.width, src.height)
+            val scaled = if (scale < 1f) Bitmap.createScaledBitmap(src, (src.width * scale).toInt(), (src.height * scale).toInt(), true) else src
+            // Logo PNG transparan diberi latar putih supaya tidak menjadi hitam saat diubah ke JPEG.
+            val bmp = Bitmap.createBitmap(scaled.width, scaled.height, Bitmap.Config.ARGB_8888)
+            Canvas(bmp).apply { drawColor(Color.WHITE); drawBitmap(scaled, 0f, 0f, null) }
+            ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+        }
+        val ref = storage.reference.child("users/$uid/avatar/${System.currentTimeMillis()}.jpg")
+        ref.putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
+        return ref.downloadUrl.await().toString()
     }
 
     private fun displayName(ctx: Context, uri: Uri): String {
