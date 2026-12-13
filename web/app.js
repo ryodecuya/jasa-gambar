@@ -66,7 +66,7 @@ async function listProjects() {
   if (live) try {
     const f = await fb();
     const q = await f.getDocs(f.query(f.collection(f.db, "projects"), f.where("status", "==", "terbuka"), f.orderBy("createdAt", "desc"), f.limit(100)));
-    return (cache.projects = q.docs.map((d) => ({ id: d.id, ...d.data() })));
+    return (cache.projects = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => !x.test));
   } catch (e) { console.error(e); }
   cache.sample = true;
   return (cache.projects = SAMPLE.projects);
@@ -76,7 +76,7 @@ async function listTalents() {
   if (live) try {
     const f = await fb();
     const q = await f.getDocs(f.query(f.collection(f.db, "users"), f.where("role", "==", "pekerja"), f.limit(100)));
-    return (cache.talents = q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.years || 0) - (a.years || 0)));
+    return (cache.talents = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => !x.test).sort((a, b) => (b.years || 0) - (a.years || 0)));
   } catch (e) { console.error(e); }
   cache.sample = true;
   return (cache.talents = SAMPLE.talents);
@@ -163,7 +163,7 @@ async function projectDetail(id) {
   loadingDetail();
   let p = null;
   try { p = await getDocData("projects", id); } catch (e) { console.error(e); }
-  if (!p) return notFound("Proyek");
+  if (!p || p.test) return notFound("Proyek");
   document.title = `${p.title} · JasaGambar`;
   const [ic, col] = catIcon(p.category);
   const owner = p.ownerId ? await getDocData("users", p.ownerId).catch(() => null) : null;
@@ -212,7 +212,7 @@ async function talentDetail(id) {
   loadingDetail();
   let t = null;
   try { t = await getDocData("users", id); } catch (e) { console.error(e); }
-  if (!t || t.role !== "pekerja") return notFound("Pekerja");
+  if (!t || t.role !== "pekerja" || t.test) return notFound("Pekerja");
   document.title = `${t.name} · JasaGambar`;
   const pf = (t.portfolio || []).filter((x) => safeUrl(x.url));
   view.innerHTML = `

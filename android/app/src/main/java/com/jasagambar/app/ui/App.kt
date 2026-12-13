@@ -332,6 +332,7 @@ object Routes {
 @Composable
 fun MainNav(me: UserProfile) {
     val nav = rememberNavController()
+    Repo.viewerIsTest = me.test
     val ctx = LocalContext.current
     val tabRequest = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(-1) }
     // Izin notifikasi (Android 13+) diminta sekali, lalu HP didaftarkan untuk menerima push.

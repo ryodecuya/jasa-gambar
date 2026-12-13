@@ -24,6 +24,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 /** Semua akses ke Firebase ada di sini. */
@@ -73,8 +74,12 @@ object Repo {
     fun privateInfo(uid: String): Flow<PrivateInfo?> =
         if (uid.isBlank()) flowOf(null) else db.collection("private").document(uid).observe(PrivateInfo::class.java)
 
+    /** true bila yang sedang masuk adalah akun uji; diisi dari profil di MainNav. */
+    @Volatile var viewerIsTest = false
+
     fun talents(): Flow<List<UserProfile>> =
         db.collection("users").whereEqualTo("role", ROLE_PEKERJA).observe(UserProfile::class.java)
+            .map { l -> l.filter { !it.test || viewerIsTest } }
 
     suspend fun saveProfile(p: UserProfile) {
         val now = System.currentTimeMillis()
@@ -90,6 +95,7 @@ object Repo {
     fun openProjects(): Flow<List<Project>> =
         db.collection("projects").whereEqualTo("status", "terbuka")
             .orderBy("createdAt", Query.Direction.DESCENDING).limit(200).observe(Project::class.java)
+            .map { l -> l.filter { !it.test || viewerIsTest } }
 
     fun project(id: String): Flow<Project?> = db.collection("projects").document(id).observe(Project::class.java)
 

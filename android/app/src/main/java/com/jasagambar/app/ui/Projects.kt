@@ -551,7 +551,7 @@ fun PostProject(editId: String, me: UserProfile, nav: NavHostController) {
                             val all = files + uploaded
                             if (e == null) {
                                 val id = Repo.newProjectId()
-                                Repo.createProject(id, Project(ownerName = me.shownName(), ownerPhoto = me.photoUrl, title = title.trim(), category = cat, discipline = disc, jobType = type, scope = scope_.trim(), budget = b, deadline = deadline, files = all))
+                                Repo.createProject(id, Project(ownerName = me.shownName(), ownerPhoto = me.photoUrl, test = me.test, title = title.trim(), category = cat, discipline = disc, jobType = type, scope = scope_.trim(), budget = b, deadline = deadline, files = all))
                                 toast(ctx, "Proyek dipasang")
                                 nav.popBackStack(); nav.navigate(Routes.project(id))
                             } else {

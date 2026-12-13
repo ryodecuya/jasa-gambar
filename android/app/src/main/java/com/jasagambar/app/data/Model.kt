@@ -40,6 +40,9 @@ data class UserProfile(
     // pemberi kerja
     val company: String = "",
     val field: String = "",
+    // Akun uji (misalnya peninjau Google Play): diatur manual di Firebase Console.
+    // Data akun uji hanya terlihat oleh sesama akun uji.
+    val test: Boolean = false,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
 ) {
@@ -145,6 +148,7 @@ data class Project(
     val chosenAt: Long = 0,
     val reviewAt: Long = 0,
     val autoAccepted: Boolean = false,
+    val test: Boolean = false,
     val startedAt: Long = 0,
     val finishedAt: Long = 0,
     val createdAt: Long = 0,
