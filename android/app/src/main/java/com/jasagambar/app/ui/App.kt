@@ -72,6 +72,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -184,6 +185,15 @@ fun Welcome(role: String, onRole: (String) -> Unit) {
                     scope.launch {
                         try { signInWithGoogle(ctx) }
                         catch (ce: GetCredentialCancellationException) { /* dibatalkan pengguna */ }
+                        catch (ne: NoCredentialException) {
+                            // Belum ada akun Google di perangkat: buka layar tambah akun.
+                            toast(ctx, "Belum ada akun Google di perangkat ini. Tambahkan akun Google, lalu coba lagi.")
+                            runCatching {
+                                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_ADD_ACCOUNT)
+                                    .putExtra(android.provider.Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google"))
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        }
                         catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, "Gagal masuk: ${errText(e)}") }
                         busy = false
                     }
