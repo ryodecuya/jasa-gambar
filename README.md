@@ -169,3 +169,14 @@ Tambahkan secret repo `GOOGLE_SERVICES_JSON` (Settings > Secrets and variables >
 ```bash
 cd tests && npm install && npm test
 ```
+
+## Perlindungan dana
+
+| Aturan | Nilai | Diatur di |
+| --- | --- | --- |
+| Hasil diterima otomatis bila pemberi kerja diam | 7 hari (pengingat hari ke-3 dan ke-6) | `functions/index.js` `AUTO_ACCEPT_DAYS` |
+| Pilihan penawaran dibatalkan bila dana tidak disetor | 3 hari (pengingat hari ke-2) | `PAY_DEADLINE_DAYS` |
+| Batas revisi | 3 kali | `MAX_REVISIONS` dan `firestore.rules` |
+| Sengketa | Pemberi kerja atau pekerja mengajukan, admin memutuskan persentase dana untuk pekerja | `openDispute`, `resolveDispute` |
+
+Tenggat dijalankan fungsi terjadwal `deadlines` setiap jam. Admin adalah UID yang tercantum di `ADMIN_UIDS` (`functions/.env`); panel sengketa muncul di tab Akun milik admin. Bagian dana yang dikembalikan ke pemberi kerja ditransfer manual oleh admin.
