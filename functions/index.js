@@ -17,7 +17,8 @@
  */
 const crypto = require("crypto");
 const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
-const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { setGlobalOptions, logger } = require("firebase-functions/v2");
 const { defineSecret, defineString } = require("firebase-functions/params");
 const admin = require("firebase-admin");
@@ -45,6 +46,16 @@ const ADMIN_UIDS = defineString("ADMIN_UIDS", { default: "" });
 const APP_RETURN_URL = defineString("APP_RETURN_URL", { default: "https://example.com/bayar-selesai.html" });
 
 const isProd = () => MIDTRANS_PRODUCTION.value() === "true";
+
+// Batas waktu perlindungan dana.
+const DAY = 24 * 60 * 60 * 1000;
+const AUTO_ACCEPT_DAYS = 7;     // hasil diterima otomatis bila pemberi kerja diam
+const PAY_DEADLINE_DAYS = 3;    // proyek dibuka lagi bila dana rekber tidak disetor
+const MAX_REVISIONS = 3;        // setelah itu pilihan berikutnya: sengketa
+
+function isAdmin(uid) {
+  return ADMIN_UIDS.value().split(",").map((x) => x.trim()).filter(Boolean).includes(uid);
+}
 const hasKey = (s) => { const v = (s.value() || "").trim(); return v && v !== "-"; };
 
 function snap() {
@@ -115,6 +126,10 @@ exports.createEscrowPayment = onCall({ secrets: [MIDTRANS_SERVER_KEY] }, async (
   const { ref, p } = await loadProject(req.data && req.data.projectId);
   if (p.ownerId !== uid) throw new HttpsError("permission-denied", "Hanya pemberi kerja proyek ini yang bisa membayar.");
   if (p.status !== "menunggu_pembayaran") throw new HttpsError("failed-precondition", "Proyek ini tidak sedang menunggu pembayaran.");
+  const chosenAt = p.chosenAt || p.updatedAt || 0;
+  if (chosenAt && Date.now() - chosenAt > PAY_DEADLINE_DAYS * DAY) {
+    throw new HttpsError("deadline-exceeded", `Batas waktu pembayaran ${PAY_DEADLINE_DAYS} hari sudah lewat. Proyek akan dibuka lagi untuk penawaran.`);
+  }
 
   const e = p.escrow || {};
   if (e.status === "menunggu_bayar" && e.link && e.expiredAt > Date.now() + 10 * 60 * 1000) return { link: e.link };
@@ -201,27 +216,200 @@ exports.midtransNotification = onRequest({ secrets: [MIDTRANS_SERVER_KEY] }, asy
 // Konfirmasi hasil -> saldo pekerja
 // ---------------------------------------------------------------------------
 
+/**
+ * Meneruskan dana rekber ke saldo pekerja. `percent` < 100 dipakai keputusan sengketa:
+ * sisanya dicatat sebagai pengembalian untuk pemberi kerja (ditransfer manual oleh admin).
+ * `check(pr)` melempar galat bila proyek tidak boleh diproses.
+ */
+async function payWorker(ref, { percent = 100, check, extra = {} }) {
+  return db.runTransaction(async (tx) => {
+    const d = await tx.get(ref);
+    const pr = d.data();
+    if (!pr) throw new HttpsError("not-found", "Proyek tidak ditemukan.");
+    if (check) check(pr);
+    if (!pr.escrow || pr.escrow.status !== "ditahan") throw new HttpsError("failed-precondition", "Dana rekber belum masuk atau sudah diproses.");
+    const now = Date.now();
+    const price = Math.round(pr.escrow.price);
+    const amount = Math.round((price * percent) / 100);
+    const refund = price - amount + (percent === 0 ? Math.round(pr.escrow.fee || 0) : 0);
+    const escrowStatus = percent >= 100 ? "dicairkan" : percent <= 0 ? "dikembalikan" : "dibagi";
+    tx.update(ref, {
+      status: percent <= 0 ? "dibatalkan" : "selesai",
+      "escrow.status": escrowStatus, "escrow.releasedAt": now, "escrow.paidOutAt": amount > 0 ? now : 0,
+      "escrow.workerAmount": amount, "escrow.refundAmount": refund,
+      finishedAt: now, updatedAt: now, ...extra,
+    });
+    if (amount > 0) {
+      const wallet = db.doc(`wallets/${pr.freelancerId}`);
+      tx.set(wallet, { balance: FieldValue.increment(amount), totalEarned: FieldValue.increment(amount), updatedAt: now }, { merge: true });
+      tx.set(wallet.collection("ledger").doc(`proyek-${ref.id}`), {
+        type: "masuk", amount, projectId: ref.id, note: `Pembayaran proyek "${pr.title}"`, at: now,
+      });
+    }
+    return { pr, amount, refund };
+  });
+}
+
 exports.releaseEscrow = onCall(async (req) => {
   const uid = requireAuth(req);
   const { ref } = await loadProject(req.data && req.data.projectId);
-  const p = await db.runTransaction(async (tx) => {
-    const d = await tx.get(ref);
-    const pr = d.data();
-    if (pr.ownerId !== uid) throw new HttpsError("permission-denied", "Hanya pemberi kerja yang bisa menerima hasil.");
-    if (pr.status !== "review") throw new HttpsError("failed-precondition", "Hasil belum dikirim atau sudah diproses.");
-    if (!pr.escrow || pr.escrow.status !== "ditahan") throw new HttpsError("failed-precondition", "Dana rekber belum masuk.");
-    const now = Date.now();
-    const amount = Math.round(pr.escrow.price);
-    const wallet = db.doc(`wallets/${pr.freelancerId}`);
-    tx.update(ref, { status: "selesai", "escrow.status": "dicairkan", "escrow.releasedAt": now, "escrow.paidOutAt": now, finishedAt: now, updatedAt: now });
-    tx.set(wallet, { balance: FieldValue.increment(amount), totalEarned: FieldValue.increment(amount), updatedAt: now }, { merge: true });
-    tx.set(wallet.collection("ledger").doc(`proyek-${ref.id}`), {
-      type: "masuk", amount, projectId: ref.id, note: `Pembayaran proyek "${pr.title}"`, at: now,
-    });
-    return pr;
+  const { pr, amount } = await payWorker(ref, {
+    check: (p) => {
+      if (p.ownerId !== uid) throw new HttpsError("permission-denied", "Hanya pemberi kerja yang bisa menerima hasil.");
+      if (p.status !== "review") throw new HttpsError("failed-precondition", "Hasil belum dikirim atau sudah diproses.");
+    },
   });
-  await systemMessage(p, ref.id, `Hasil "${p.title}" diterima. ${rupiah(p.escrow.price)} sudah masuk ke saldo pekerja dan bisa ditarik kapan saja.`);
+  await systemMessage(pr, ref.id, `Hasil "${pr.title}" diterima. ${rupiah(amount)} sudah masuk ke saldo pekerja dan bisa ditarik kapan saja.`);
   return { ok: true };
+});
+
+// ---------------------------------------------------------------------------
+// Sengketa
+// ---------------------------------------------------------------------------
+
+/** Pemberi kerja atau pekerja mengajukan sengketa. Terima otomatis berhenti sampai admin memutuskan. */
+exports.openDispute = onCall(async (req) => {
+  const uid = requireAuth(req);
+  const reason = String((req.data && req.data.reason) || "").trim().slice(0, 1500);
+  if (reason.length < 10) throw new HttpsError("invalid-argument", "Jelaskan masalahnya minimal 10 karakter.");
+  const { ref } = await loadProject(req.data && req.data.projectId);
+  const pr = await db.runTransaction(async (tx) => {
+    const p = (await tx.get(ref)).data();
+    const role = p.ownerId === uid ? "pemberi" : p.freelancerId === uid ? "pekerja" : "";
+    if (!role) throw new HttpsError("permission-denied", "Bukan proyek Anda.");
+    if (!["dikerjakan", "review", "revisi"].includes(p.status)) throw new HttpsError("failed-precondition", "Sengketa hanya bisa diajukan saat proyek berjalan.");
+    if (!p.escrow || p.escrow.status !== "ditahan") throw new HttpsError("failed-precondition", "Dana rekber belum masuk.");
+    const now = Date.now();
+    tx.update(ref, { status: "sengketa", dispute: { by: uid, role, reason, at: now, prevStatus: p.status, decision: "", workerPercent: -1, note: "", resolvedAt: 0 }, updatedAt: now });
+    return p;
+  });
+  await systemMessage(pr, ref.id, `Sengketa diajukan untuk "${pr.title}". Dana rekber ditahan sampai admin JasaGambar memutuskan. Alasan: ${reason}`);
+  logger.warn("Sengketa baru", { projectId: ref.id, by: uid });
+  return { ok: true };
+});
+
+/** Admin memutuskan sengketa: persentase dana untuk pekerja (0, 50, 100, atau angka lain). */
+exports.resolveDispute = onCall(async (req) => {
+  const uid = requireAuth(req);
+  if (!isAdmin(uid)) throw new HttpsError("permission-denied", "Khusus admin.");
+  const percent = Math.round(Number(req.data && req.data.workerPercent));
+  if (!(percent >= 0 && percent <= 100)) throw new HttpsError("invalid-argument", "Persentase harus 0 sampai 100.");
+  const note = String((req.data && req.data.note) || "").trim().slice(0, 1000);
+  const { ref } = await loadProject(req.data && req.data.projectId);
+  const now = Date.now();
+  const { pr, amount, refund } = await payWorker(ref, {
+    percent,
+    check: (p) => { if (p.status !== "sengketa") throw new HttpsError("failed-precondition", "Proyek tidak sedang sengketa."); },
+    extra: { "dispute.decision": percent >= 100 ? "pekerja" : percent <= 0 ? "pemberi" : "dibagi", "dispute.workerPercent": percent, "dispute.note": note, "dispute.resolvedAt": now, "dispute.resolvedBy": uid },
+  });
+  const parts = [];
+  if (amount > 0) parts.push(`${rupiah(amount)} masuk ke saldo pekerja`);
+  if (refund > 0) parts.push(`${rupiah(refund)} dikembalikan ke pemberi kerja dalam 7 hari kerja`);
+  await systemMessage(pr, ref.id, `Keputusan sengketa "${pr.title}": ${parts.join(", ")}.${note ? " Catatan admin: " + note : ""}`);
+  return { ok: true, amount, refund };
+});
+
+/** Aplikasi menanyakan apakah pengguna ini admin (untuk menampilkan panel sengketa). */
+exports.whoami = onCall(async (req) => {
+  const uid = requireAuth(req);
+  return { admin: isAdmin(uid) };
+});
+
+// ---------------------------------------------------------------------------
+// Penjaga waktu: catat kapan status berubah, lalu jalankan tenggat tiap jam
+// ---------------------------------------------------------------------------
+
+exports.trackProjectStatus = onDocumentUpdated("projects/{pid}", async (event) => {
+  const before = event.data.before.data() || {};
+  const after = event.data.after.data() || {};
+  if (before.status === after.status) return;
+  const now = Date.now();
+  if (after.status === "review") await event.data.after.ref.update({ reviewAt: now, reviewReminders: 0 });
+  if (after.status === "menunggu_pembayaran") await event.data.after.ref.update({ chosenAt: now, payReminders: 0 });
+});
+
+/** Membuka kembali proyek yang tidak dibayar: penawaran bisa dipilih ulang. */
+async function reopenUnpaid(ref) {
+  const pr = await db.runTransaction(async (tx) => {
+    const p = (await tx.get(ref)).data();
+    if (!p || p.status !== "menunggu_pembayaran" || (p.escrow && p.escrow.status === "ditahan")) return null;
+    const offers = await tx.get(ref.collection("offers"));
+    const now = Date.now();
+    tx.update(ref, {
+      status: "terbuka", freelancerId: "", offerId: "", agreedPrice: 0, agreedDays: 0, chosenAt: 0,
+      escrow: { status: "belum", orderId: "", invoiceId: "", transactionId: "", link: "", amount: 0, price: 0, fee: 0, expiredAt: 0, paidAt: 0, releasedAt: 0, paidOutAt: 0 },
+      updatedAt: now,
+    });
+    offers.docs.forEach((o) => {
+      if (o.id === p.freelancerId) tx.update(o.ref, { status: "kedaluwarsa" });
+      else if (o.get("status") === "ditolak") tx.update(o.ref, { status: "menunggu" });
+    });
+    return p;
+  });
+  if (pr) {
+    await systemMessage(pr, ref.id, `Dana rekber "${pr.title}" tidak disetor dalam ${PAY_DEADLINE_DAYS} hari, jadi pilihan penawaran dibatalkan dan proyek dibuka lagi.`);
+    logger.info("Proyek dibuka lagi karena tidak dibayar", { projectId: ref.id });
+  }
+}
+
+exports.deadlines = onSchedule({ schedule: "every 60 minutes", timeZone: "Asia/Jakarta", secrets: [MIDTRANS_SERVER_KEY] }, async () => {
+  const now = Date.now();
+
+  // 1. Hasil dikirim, pemberi kerja diam: pengingat hari ke-3 dan ke-6, terima otomatis hari ke-7.
+  const reviews = await db.collection("projects").where("status", "==", "review").get();
+  for (const d of reviews.docs) {
+    const p = d.data();
+    const since = p.reviewAt || p.updatedAt || now;
+    const age = now - since;
+    const sent = p.reviewReminders || 0;
+    try {
+      if (age >= AUTO_ACCEPT_DAYS * DAY) {
+        const { pr, amount } = await payWorker(d.ref, {
+          check: (x) => { if (x.status !== "review") throw new HttpsError("failed-precondition", "sudah berubah"); },
+          extra: { autoAccepted: true },
+        });
+        await systemMessage(pr, d.id, `Hasil "${pr.title}" diterima otomatis karena tidak ada tanggapan dalam ${AUTO_ACCEPT_DAYS} hari. ${rupiah(amount)} sudah masuk ke saldo pekerja.`);
+      } else if (age >= 6 * DAY && sent < 2) {
+        await d.ref.update({ reviewReminders: 2 });
+        await systemMessage(p, d.id, `Pengingat: hasil "${p.title}" akan diterima otomatis besok bila tidak ada permintaan revisi atau sengketa.`);
+      } else if (age >= 3 * DAY && sent < 1) {
+        await d.ref.update({ reviewReminders: 1 });
+        await systemMessage(p, d.id, `Pengingat: hasil "${p.title}" menunggu review. Tanpa tanggapan, hasil diterima otomatis ${AUTO_ACCEPT_DAYS - 3} hari lagi.`);
+      }
+    } catch (err) {
+      logger.error("Terima otomatis gagal", { projectId: d.id, err: String(err && err.message) });
+    }
+  }
+
+  // 2. Penawaran dipilih tapi dana tidak disetor: pengingat hari ke-2, buka lagi hari ke-3.
+  const unpaid = await db.collection("projects").where("status", "==", "menunggu_pembayaran").get();
+  for (const d of unpaid.docs) {
+    const p = d.data();
+    const age = now - (p.chosenAt || p.updatedAt || now);
+    try {
+      if (age < PAY_DEADLINE_DAYS * DAY) {
+        if (age >= 2 * DAY && !(p.payReminders > 0)) {
+          await d.ref.update({ payReminders: 1 });
+          await systemMessage(p, d.id, `Pengingat: setor dana rekber "${p.title}" paling lambat besok. Bila tidak, pilihan penawaran dibatalkan otomatis.`);
+        }
+        continue;
+      }
+      const e = p.escrow || {};
+      if (e.status === "menunggu_bayar" && e.orderId) {
+        // Pastikan pembayaran memang belum masuk sebelum membatalkan.
+        try {
+          const st = await snap().transaction.status(e.orderId);
+          if (isPaidStatus(st)) { await markPaid(d.ref, e.orderId); continue; }
+          if (st && st.transaction_status === "pending" && e.expiredAt > now) continue;
+        } catch (err) {
+          logger.info("Status bayar tidak ditemukan", { orderId: e.orderId, err: String(err && err.message) });
+        }
+      }
+      await reopenUnpaid(d.ref);
+    } catch (err) {
+      logger.error("Batal otomatis gagal", { projectId: d.id, err: String(err && err.message) });
+    }
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -370,8 +558,7 @@ exports.refreshWithdrawal = onCall({ secrets: [PAYOUT_CREATOR_KEY, PAYOUT_APPROV
 /** Admin: tandai penarikan manual sudah ditransfer (dipakai selama Payouts belum aktif). */
 exports.markWithdrawalPaid = onCall(async (req) => {
   const uid = requireAuth(req);
-  const admins = ADMIN_UIDS.value().split(",").map((s) => s.trim()).filter(Boolean);
-  if (!admins.includes(uid)) throw new HttpsError("permission-denied", "Khusus admin.");
+  if (!isAdmin(uid)) throw new HttpsError("permission-denied", "Khusus admin.");
   const id = String((req.data && req.data.withdrawalId) || "");
   const ref = db.doc(`withdrawals/${id}`);
   const doc = await ref.get();

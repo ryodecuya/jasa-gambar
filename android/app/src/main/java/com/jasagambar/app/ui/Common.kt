@@ -298,6 +298,7 @@ fun statusColor(status: String): Color = when (status) {
     "review", "revisi" -> Color(0xFF7C3AED)
     "dikerjakan" -> Blue
     "selesai" -> Teal
+    "sengketa" -> Red
     else -> Slate
 }
 

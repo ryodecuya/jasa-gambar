@@ -189,6 +189,28 @@ object Repo {
         call("releaseEscrow", mapOf("projectId" to projectId))
     }
 
+    // ---------- sengketa ----------
+    suspend fun openDispute(projectId: String, reason: String) {
+        call("openDispute", mapOf("projectId" to projectId, "reason" to reason))
+    }
+
+    suspend fun resolveDispute(projectId: String, workerPercent: Int, note: String) {
+        call("resolveDispute", mapOf("projectId" to projectId, "workerPercent" to workerPercent, "note" to note))
+    }
+
+    private var adminCache: Pair<String, Boolean>? = null
+
+    /** Admin ditentukan di server (ADMIN_UIDS); hasilnya disimpan selama aplikasi berjalan. */
+    suspend fun isAdmin(): Boolean {
+        adminCache?.takeIf { it.first == uid }?.let { return it.second }
+        val admin = runCatching { call("whoami", emptyMap())["admin"] == true }.getOrDefault(false)
+        adminCache = uid to admin
+        return admin
+    }
+
+    fun disputes(): Flow<List<Project>> =
+        db.collection("projects").whereEqualTo("status", "sengketa").limit(100).observe(Project::class.java)
+
     // ---------- saldo & tarik saldo ----------
     fun wallet(): Flow<Wallet?> = db.collection("wallets").document(uid).observe(Wallet::class.java)
 

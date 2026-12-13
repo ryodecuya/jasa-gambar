@@ -103,6 +103,21 @@ data class Escrow(
     val paidAt: Long = 0,
     val releasedAt: Long = 0,
     val paidOutAt: Long = 0,
+    val workerAmount: Long = 0,
+    val refundAmount: Long = 0,
+)
+
+/** Sengketa: diajukan salah satu pihak, diputuskan admin. */
+data class Dispute(
+    val by: String = "",
+    val role: String = "",
+    val reason: String = "",
+    val at: Long = 0,
+    val prevStatus: String = "",
+    val decision: String = "",
+    val workerPercent: Long = -1,
+    val note: String = "",
+    val resolvedAt: Long = 0,
 )
 
 data class Project(
@@ -126,6 +141,10 @@ data class Project(
     val revisions: Long = 0,
     val offerCount: Long = 0,
     val escrow: Escrow = Escrow(),
+    val dispute: Dispute? = null,
+    val chosenAt: Long = 0,
+    val reviewAt: Long = 0,
+    val autoAccepted: Boolean = false,
     val startedAt: Long = 0,
     val finishedAt: Long = 0,
     val createdAt: Long = 0,
@@ -213,6 +232,7 @@ object Catalog {
         "revisi" to "Revisi",
         "selesai" to "Selesai",
         "dibatalkan" to "Dibatalkan",
+        "sengketa" to "Sengketa",
     )
 
     val escrowLabel = mapOf(
@@ -220,7 +240,15 @@ object Catalog {
         "menunggu_bayar" to "Menunggu pembayaran",
         "ditahan" to "Dana ditahan di rekber",
         "dicairkan" to "Dana sudah masuk ke saldo pekerja",
+        "dibagi" to "Dana dibagi sesuai keputusan sengketa",
+        "dikembalikan" to "Dana dikembalikan ke pemberi kerja",
     )
+
+    // Batas waktu perlindungan dana. Harus sama dengan functions/index.js.
+    const val AUTO_ACCEPT_DAYS = 7
+    const val PAY_DEADLINE_DAYS = 3
+    const val MAX_REVISIONS = 3
+    const val DAY_MS = 24L * 60 * 60 * 1000
 
     val withdrawalLabel = mapOf(
         "menunggu" to "Menunggu diproses",
@@ -236,7 +264,7 @@ object Catalog {
         Bank("cimb", "CIMB Niaga"), Bank("permata", "Permata"), Bank("danamon", "Danamon"), Bank("btn", "BTN"),
     )
 
-    val offerLabel = mapOf("menunggu" to "Menunggu", "diterima" to "Diterima", "ditolak" to "Tidak dipilih")
+    val offerLabel = mapOf("menunggu" to "Menunggu", "diterima" to "Diterima", "ditolak" to "Tidak dipilih", "kedaluwarsa" to "Dibatalkan, dana tidak disetor")
 
     /** Urutan alur kerja untuk indikator langkah. */
     val flow = listOf(

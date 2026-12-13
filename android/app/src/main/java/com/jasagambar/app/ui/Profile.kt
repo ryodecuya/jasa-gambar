@@ -238,6 +238,14 @@ fun Account(me: UserProfile, nav: NavHostController) {
                 if (me.bio.isNotBlank()) Text(me.bio)
             }
         }
+        val admin by androidx.compose.runtime.produceState(false) { value = Repo.isAdmin() }
+        if (admin) {
+            val disputes by remember { Repo.disputes() }.collectAsState(initial = emptyList())
+            Section("Sengketa (admin)") {
+                if (disputes.isEmpty()) Text("Tidak ada sengketa terbuka.", style = MaterialTheme.typography.bodySmall)
+                disputes.forEach { d -> ProjectCard(d) { nav.navigate(Routes.project(d.id)) } }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         OutlinedButton(
             onClick = { scope.launch { signOut(ctx) } }, modifier = Modifier.fillMaxWidth().height(50.dp),

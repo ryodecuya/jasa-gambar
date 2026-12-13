@@ -32,6 +32,11 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -193,6 +198,8 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
     var offerDlg by remember { mutableStateOf(false) }
     var deliverDlg by remember { mutableStateOf(false) }
     var revisiDlg by remember { mutableStateOf(false) }
+    var disputeDlg by remember { mutableStateOf(false) }
+    val isAdmin by produceState(false, project.status) { if (project.status == "sengketa") value = Repo.isAdmin() }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var busy by remember { mutableStateOf(false) }
 
@@ -249,6 +256,38 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
                 }
             }
 
+            // ----- tenggat otomatis -----
+            val party0 = mine || assigned
+            if (party0 && project.status == "review" && project.reviewAt > 0) {
+                Notice(Icons.Rounded.Schedule, Blue,
+                    "Diterima otomatis ${waktu(project.reviewAt + Catalog.AUTO_ACCEPT_DAYS * Catalog.DAY_MS)} bila pemberi kerja tidak menerima, meminta revisi, atau mengajukan sengketa.")
+            }
+            if (party0 && project.status == "menunggu_pembayaran" && project.chosenAt > 0) {
+                Notice(Icons.Rounded.Schedule, Amber,
+                    "Setor dana rekber sebelum ${waktu(project.chosenAt + Catalog.PAY_DEADLINE_DAYS * Catalog.DAY_MS)}. Lewat dari itu, pilihan penawaran dibatalkan dan proyek dibuka lagi.")
+            }
+            if (project.autoAccepted) Notice(Icons.Rounded.CheckCircle, Teal, "Hasil diterima otomatis karena tidak ada tanggapan dalam ${Catalog.AUTO_ACCEPT_DAYS} hari.")
+            project.dispute?.takeIf { it.at > 0 }?.let { d ->
+                Section("Sengketa") {
+                    Surface(color = Red.copy(alpha = 0.08f), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Red.copy(alpha = 0.25f))) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Diajukan oleh ${if (d.role == ROLE_PEMBERI) "pemberi kerja" else "pekerja"} · ${waktu(d.at)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(d.reason)
+                            if (d.resolvedAt > 0) {
+                                HorizontalDivider()
+                                Text("Keputusan admin: ${d.workerPercent}% untuk pekerja", fontWeight = FontWeight.SemiBold)
+                                if (project.escrow.workerAmount > 0) Text("${rupiah(project.escrow.workerAmount)} masuk ke saldo pekerja", style = MaterialTheme.typography.bodySmall)
+                                if (project.escrow.refundAmount > 0) Text("${rupiah(project.escrow.refundAmount)} dikembalikan ke pemberi kerja dalam 7 hari kerja", style = MaterialTheme.typography.bodySmall)
+                                if (d.note.isNotBlank()) Text("Catatan: ${d.note}", style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                Text("Dana ditahan sampai admin JasaGambar memutuskan. Lanjutkan diskusi lewat chat dan lampirkan bukti.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    if (isAdmin && project.status == "sengketa") AdminDisputePanel(project) { pct, note -> act { Repo.resolveDispute(project.id, pct, note); toast(ctx, "Keputusan tersimpan") } }
+                }
+            }
+
             // ----- aksi -----
             Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (mine) {
@@ -269,7 +308,13 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
                             Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                                 confirm = "Terima hasil? Dana rekber langsung masuk ke saldo pekerja dan tidak bisa dibatalkan." to { act { Repo.releaseEscrow(project.id); toast(ctx, "Proyek selesai. Dana sudah masuk ke saldo pekerja.") } }
                             }) { Text("Terima hasil dan bayar pekerja") }
-                            OutlinedButton(enabled = !busy, onClick = { revisiDlg = true }, modifier = Modifier.fillMaxWidth()) { Text("Minta revisi") }
+                            if (project.revisions < Catalog.MAX_REVISIONS) {
+                                OutlinedButton(enabled = !busy, onClick = { revisiDlg = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Minta revisi (sisa ${Catalog.MAX_REVISIONS - project.revisions})")
+                                }
+                            } else {
+                                Text("Batas ${Catalog.MAX_REVISIONS} revisi sudah tercapai. Bila hasil belum sesuai, ajukan sengketa.", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                     if (project.freelancerId.isNotBlank()) OutlinedButton(onClick = { nav.navigate(Routes.chat(project.freelancerId)) }, modifier = Modifier.fillMaxWidth()) { Text("Chat pekerja") }
@@ -285,6 +330,11 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
                     }
                     if (assigned && project.status == "menunggu_pembayaran") Text("Menunggu pemberi kerja menyetor dana ke rekber. Mulai kerjakan setelah status berubah menjadi Dikerjakan.", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = { nav.navigate(Routes.chat(project.ownerId)) }, modifier = Modifier.fillMaxWidth()) { Text("Chat pemberi kerja") }
+                }
+                if ((mine || assigned) && project.status in listOf("dikerjakan", "review", "revisi") && project.escrow.status == "ditahan") {
+                    TextButton(onClick = { disputeDlg = true }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Red)) {
+                        Icon(Icons.Rounded.Gavel, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Ajukan sengketa")
+                    }
                 }
             }
 
@@ -332,6 +382,9 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
         }
     }
 
+    if (disputeDlg) UploadNoteDialog("Ajukan sengketa", "Jelaskan masalahnya (minimal 10 karakter)", requireNote = true, allowFiles = false, onClose = { disputeDlg = false }) { note, _ ->
+        Repo.openDispute(project.id, note)
+    }
     if (offerDlg) OfferDialog(project, me, myOffer) { offerDlg = false }
     if (deliverDlg) UploadNoteDialog("Kirim hasil gambar", "Catatan untuk pemberi kerja", requireNote = false, onClose = { deliverDlg = false }) { note, files -> Repo.deliver(project, note, files) }
     if (revisiDlg) UploadNoteDialog("Minta revisi", "Apa yang perlu diperbaiki?", requireNote = true, onClose = { revisiDlg = false }) { note, files -> Repo.requestRevision(project, note, files) }
@@ -403,7 +456,7 @@ private fun OfferDialog(p: Project, me: UserProfile, existing: Offer?, onClose: 
 }
 
 @Composable
-fun UploadNoteDialog(title: String, noteLabel: String, requireNote: Boolean, onClose: () -> Unit, onSubmit: suspend (String, List<FileRef>) -> Unit) {
+fun UploadNoteDialog(title: String, noteLabel: String, requireNote: Boolean, allowFiles: Boolean = true, onClose: () -> Unit, onSubmit: suspend (String, List<FileRef>) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf("") }
@@ -416,13 +469,14 @@ fun UploadNoteDialog(title: String, noteLabel: String, requireNote: Boolean, onC
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(note, { note = it.take(2000) }, label = { Text(noteLabel) }, modifier = Modifier.height(120.dp))
-                OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Lampirkan file (${uris.size})") }
+                if (allowFiles) OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Lampirkan file (${uris.size})") }
                 if (busy) Text("Mengunggah dan mengirim…")
             }
         },
         confirmButton = {
             TextButton(enabled = !busy, onClick = {
                 if (requireNote && note.isBlank()) { toast(ctx, "Isi catatan."); return@TextButton }
+                if (!allowFiles && note.trim().length < 10) { toast(ctx, "Tulis minimal 10 karakter."); return@TextButton }
                 if (note.isBlank() && uris.isEmpty()) { toast(ctx, "Lampirkan file atau tulis catatan."); return@TextButton }
                 busy = true
                 scope.launch {
@@ -545,4 +599,44 @@ fun MyWork(me: UserProfile, nav: NavHostController) {
             items(done, key = { "d" + it.id }) { p -> ProjectCard(p) { nav.navigate(Routes.project(p.id)) } }
         }
     }
+}
+
+/** Kotak pemberitahuan berikon. */
+@Composable
+fun Notice(icon: androidx.compose.ui.graphics.vector.ImageVector, color: androidx.compose.ui.graphics.Color, text: String) {
+    Surface(color = color.copy(alpha = 0.10f), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
+            Text(text, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** Panel admin untuk memutuskan sengketa: persentase dana untuk pekerja. */
+@Composable
+private fun AdminDisputePanel(p: Project, onResolve: (Int, String) -> Unit) {
+    var pct by remember { mutableStateOf(50f) }
+    var note by remember { mutableStateOf("") }
+    var ask by remember { mutableStateOf(false) }
+    val price = p.escrow.price
+    val worker = Math.round(price * pct.toInt() / 100.0)
+    AppCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Panel admin", style = MaterialTheme.typography.titleSmall)
+            Text("Untuk pekerja: ${pct.toInt()}% = ${rupiah(worker)}", fontWeight = FontWeight.SemiBold)
+            Text("Dikembalikan ke pemberi kerja: ${rupiah(price - worker + if (pct.toInt() == 0) p.escrow.fee else 0)} (transfer manual)", style = MaterialTheme.typography.bodySmall)
+            androidx.compose.material3.Slider(value = pct, onValueChange = { pct = Math.round(it / 5f) * 5f }, valueRange = 0f..100f)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0, 50, 100).forEach { v -> FilterChip(selected = pct.toInt() == v, onClick = { pct = v.toFloat() }, label = { Text("$v%") }) }
+            }
+            OutlinedTextField(note, { note = it.take(1000) }, label = { Text("Catatan keputusan") }, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { ask = true }, modifier = Modifier.fillMaxWidth()) { Text("Putuskan sengketa") }
+        }
+    }
+    if (ask) AlertDialog(
+        onDismissRequest = { ask = false },
+        text = { Text("Putuskan ${pct.toInt()}% untuk pekerja? Keputusan ini tidak bisa dibatalkan.") },
+        confirmButton = { TextButton(onClick = { ask = false; onResolve(pct.toInt(), note.trim()) }) { Text("Ya, putuskan") } },
+        dismissButton = { TextButton(onClick = { ask = false }) { Text("Batal") } },
+    )
 }

@@ -47,6 +47,11 @@ await t("xxx cannot read deliveries", assertFails(getDocs(collection(X, "project
   b.set(doc(collection(K, "projects/p1/deliveries")), { kind: "revisi", by: "kon", note: "fix", files: [], at: 6 });
   b.update(doc(K, "projects/p1"), { status: "revisi", revisions: 1, updatedAt: 6 });
   await t("kon requests revision (batch)", assertSucceeds(b.commit())); }
+await t("kon cannot set sengketa", assertFails(updateDoc(doc(K, "projects/p1"), { status: "sengketa", updatedAt: 7 })));
+await t("fre cannot set sengketa", assertFails(updateDoc(doc(F, "projects/p1"), { status: "sengketa", updatedAt: 7 })));
+await env.withSecurityRulesDisabled(async (c) => updateDoc(doc(c.firestore(), "projects/p1"), { status: "review", revisions: 3 }));
+await t("4th revision refused", assertFails(updateDoc(doc(K, "projects/p1"), { status: "revisi", revisions: 4, updatedAt: 8 })));
+await env.withSecurityRulesDisabled(async (c) => updateDoc(doc(c.firestore(), "projects/p1"), { status: "revisi", revisions: 1 }));
 await t("kon cannot finish directly", assertFails(updateDoc(doc(K, "projects/p1"), { status: "selesai", updatedAt: 7 })));
 // chat
 const cid = ["fre", "kon"].sort().join("_");

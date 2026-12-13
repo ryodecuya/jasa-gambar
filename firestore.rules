@@ -46,6 +46,7 @@ service cloud.firestore {
 
       // Perubahan oleh pemberi kerja. Status 'dikerjakan' dan 'selesai' hanya diatur Cloud Functions
       // (setelah dana rekber masuk / dilepas), jadi tidak bisa dipalsukan dari aplikasi.
+      // Status 'sengketa' juga hanya diatur Cloud Functions. Revisi dibatasi 3 kali.
       function ownerUpdate() {
         let s0 = resource.data.status;
         let s1 = request.resource.data.status;
@@ -60,7 +61,8 @@ service cloud.firestore {
               && offerMatches())
             || (s0 == 'review' && s1 == 'revisi'
               && k.hasOnly(['status', 'revisions', 'updatedAt'])
-              && request.resource.data.revisions == resource.data.revisions + 1)
+              && request.resource.data.revisions == resource.data.revisions + 1
+              && resource.data.revisions < 3)
             || (s0 in ['terbuka', 'menunggu_pembayaran'] && s1 == 'dibatalkan'
               && k.hasOnly(['status', 'updatedAt'])
               && resource.data.escrow.status in ['belum', 'menunggu_bayar'])
