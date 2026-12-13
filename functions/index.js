@@ -1,0 +1,387 @@
+/**
+ * Cloud Functions: rekber (escrow) dengan Midtrans + saldo pekerja + tarik saldo otomatis.
+ *
+ * Alur dana:
+ * 1. Pemberi kerja memilih penawaran -> proyek "menunggu_pembayaran".
+ * 2. createEscrowPayment membuat transaksi Midtrans Snap (QRIS, VA, e-wallet, kartu)
+ *    sebesar harga + biaya layanan platform.
+ * 3. Notifikasi Midtrans (diverifikasi ulang ke API status Midtrans) -> dana DITAHAN,
+ *    proyek otomatis "dikerjakan".
+ * 4. Pemberi kerja mengonfirmasi hasil -> releaseEscrow: proyek "selesai", dan nilai
+ *    kesepakatan langsung masuk ke SALDO pekerja di aplikasi (wallets/{uid}).
+ * 5. Pekerja menekan "Tarik saldo" -> requestWithdrawal mengirim dana ke rekening pekerja
+ *    lewat Midtrans Payouts (dulu Iris) secara otomatis. Jika kunci Payouts belum diisi,
+ *    penarikan masuk antrean untuk ditransfer manual oleh admin.
+ *
+ * Tidak ada langkah yang butuh campur tangan admin selama Midtrans Payouts aktif.
+ */
+const crypto = require("crypto");
+const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
+const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { setGlobalOptions, logger } = require("firebase-functions/v2");
+const { defineSecret, defineString } = require("firebase-functions/params");
+const admin = require("firebase-admin");
+const midtransClient = require("midtrans-client");
+
+admin.initializeApp();
+const db = admin.firestore();
+const FieldValue = admin.firestore.FieldValue;
+
+// Jakarta. Harus sama dengan Repo.REGION di aplikasi Android.
+setGlobalOptions({ region: "asia-southeast2", maxInstances: 10 });
+
+// Kunci Midtrans (Dashboard > Settings > Access Keys).
+const MIDTRANS_SERVER_KEY = defineSecret("MIDTRANS_SERVER_KEY");
+// Kunci Midtrans Payouts (Dashboard Payouts > Settings). Isi "-" jika Payouts belum aktif.
+const PAYOUT_CREATOR_KEY = defineSecret("PAYOUT_CREATOR_KEY");
+const PAYOUT_APPROVER_KEY = defineSecret("PAYOUT_APPROVER_KEY");
+// Merchant key Payouts, untuk memeriksa tanda tangan notifikasi Payouts. Isi "-" jika belum ada.
+const PAYOUT_MERCHANT_KEY = defineSecret("PAYOUT_MERCHANT_KEY");
+
+const MIDTRANS_PRODUCTION = defineString("MIDTRANS_PRODUCTION", { default: "false" });
+const PLATFORM_FEE_PERCENT = defineString("PLATFORM_FEE_PERCENT", { default: "5" });
+const MIN_WITHDRAWAL = defineString("MIN_WITHDRAWAL", { default: "50000" });
+const ADMIN_UIDS = defineString("ADMIN_UIDS", { default: "" });
+const APP_RETURN_URL = defineString("APP_RETURN_URL", { default: "https://example.com/bayar-selesai.html" });
+
+const isProd = () => MIDTRANS_PRODUCTION.value() === "true";
+const hasKey = (s) => { const v = (s.value() || "").trim(); return v && v !== "-"; };
+
+function snap() {
+  return new midtransClient.Snap({ isProduction: isProd(), serverKey: MIDTRANS_SERVER_KEY.value() });
+}
+function iris(key) {
+  return new midtransClient.Iris({ isProduction: isProd(), serverKey: key.value() });
+}
+function payoutsEnabled() {
+  return hasKey(PAYOUT_CREATOR_KEY) && hasKey(PAYOUT_APPROVER_KEY);
+}
+
+function requireAuth(req) {
+  const uid = req.auth && req.auth.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Silakan masuk terlebih dahulu.");
+  return uid;
+}
+
+async function loadProject(projectId) {
+  const id = String(projectId || "");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new HttpsError("invalid-argument", "Proyek tidak valid.");
+  const ref = db.doc(`projects/${id}`);
+  const snapDoc = await ref.get();
+  if (!snapDoc.exists) throw new HttpsError("not-found", "Proyek tidak ditemukan.");
+  return { ref, p: snapDoc.data() };
+}
+
+/** Pesan otomatis di chat antara pemberi kerja dan pekerja. */
+async function systemMessage(p, projectId, text) {
+  if (!p.ownerId || !p.freelancerId) return;
+  const members = [p.ownerId, p.freelancerId].sort();
+  const chat = db.doc(`chats/${members.join("_")}`);
+  const now = Date.now();
+  await chat.set({ members, lastText: text.slice(0, 200), lastAt: now, projectId }, { merge: true });
+  await chat.collection("messages").add({ from: "system", text, projectId, at: now, file: null });
+}
+
+const rupiah = (n) => "Rp " + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
+// ---------------------------------------------------------------------------
+// Pembayaran rekber (Midtrans Snap)
+// ---------------------------------------------------------------------------
+
+function isPaidStatus(s) {
+  return s && (s.transaction_status === "settlement" ||
+    (s.transaction_status === "capture" && (!s.fraud_status || s.fraud_status === "accept")));
+}
+
+/** Menandai dana rekber sudah masuk. Aman dipanggil berulang. */
+async function markPaid(ref, orderId) {
+  const changed = await db.runTransaction(async (tx) => {
+    const d = await tx.get(ref);
+    const p = d.data();
+    if (!p || !p.escrow || p.escrow.status !== "menunggu_bayar" || p.escrow.orderId !== orderId) return null;
+    const now = Date.now();
+    tx.update(ref, { "escrow.status": "ditahan", "escrow.paidAt": now, status: "dikerjakan", startedAt: now, updatedAt: now });
+    return p;
+  });
+  if (changed) {
+    await systemMessage(changed, ref.id, `Dana rekber untuk "${changed.title}" sudah masuk. Pekerjaan bisa dimulai.`);
+    logger.info("Rekber dibayar", { projectId: ref.id, orderId });
+  }
+  return !!changed;
+}
+
+exports.createEscrowPayment = onCall({ secrets: [MIDTRANS_SERVER_KEY] }, async (req) => {
+  const uid = requireAuth(req);
+  const { ref, p } = await loadProject(req.data && req.data.projectId);
+  if (p.ownerId !== uid) throw new HttpsError("permission-denied", "Hanya pemberi kerja proyek ini yang bisa membayar.");
+  if (p.status !== "menunggu_pembayaran") throw new HttpsError("failed-precondition", "Proyek ini tidak sedang menunggu pembayaran.");
+
+  const e = p.escrow || {};
+  if (e.status === "menunggu_bayar" && e.link && e.expiredAt > Date.now() + 10 * 60 * 1000) return { link: e.link };
+
+  const [userSnap, privSnap] = await Promise.all([db.doc(`users/${uid}`).get(), db.doc(`private/${uid}`).get()]);
+  const user = userSnap.data() || {};
+  const priv = privSnap.data() || {};
+  const email = priv.email || (req.auth.token && req.auth.token.email) || "";
+
+  const price = Math.round(Number(p.agreedPrice) || 0);
+  if (price < 10000) throw new HttpsError("failed-precondition", "Nilai kesepakatan tidak valid.");
+  const pct = Math.max(0, Number(PLATFORM_FEE_PERCENT.value()) || 0);
+  const fee = Math.round((price * pct) / 100);
+  const orderId = `JG-${ref.id}-${Date.now()}`.slice(0, 50);
+  const items = [{ id: "rekber", price, quantity: 1, name: `Rekber: ${p.title}`.slice(0, 50) }];
+  if (fee > 0) items.push({ id: "fee", price: fee, quantity: 1, name: "Biaya layanan" });
+
+  let res;
+  try {
+    res = await snap().createTransaction({
+      transaction_details: { order_id: orderId, gross_amount: price + fee },
+      item_details: items,
+      customer_details: { first_name: (user.company || user.name || "Pemberi kerja").slice(0, 50), email, phone: priv.phone || "" },
+      callbacks: { finish: `${APP_RETURN_URL.value()}?p=${encodeURIComponent(ref.id)}` },
+      expiry: { unit: "hours", duration: 24 },
+    });
+  } catch (err) {
+    logger.error("Midtrans createTransaction gagal", { err: String(err && err.message), body: err && err.ApiResponse });
+    throw new HttpsError("unavailable", "Layanan pembayaran sedang bermasalah. Coba lagi beberapa saat.");
+  }
+  await ref.update({
+    escrow: {
+      status: "menunggu_bayar", orderId, invoiceId: orderId, link: res.redirect_url,
+      amount: price + fee, price, fee, expiredAt: Date.now() + 24 * 60 * 60 * 1000,
+      paidAt: 0, releasedAt: 0, paidOutAt: 0,
+    },
+    updatedAt: Date.now(),
+  });
+  return { link: res.redirect_url };
+});
+
+/** Dipanggil aplikasi saat pengguna kembali dari halaman bayar. */
+exports.checkEscrowPayment = onCall({ secrets: [MIDTRANS_SERVER_KEY] }, async (req) => {
+  const uid = requireAuth(req);
+  const { ref, p } = await loadProject(req.data && req.data.projectId);
+  if (p.ownerId !== uid && p.freelancerId !== uid) throw new HttpsError("permission-denied", "Bukan proyek Anda.");
+  const e = p.escrow || {};
+  if (e.status !== "menunggu_bayar") return { status: e.status === "belum" ? "unpaid" : "paid" };
+  try {
+    const s = await snap().transaction.status(e.orderId);
+    if (isPaidStatus(s)) { await markPaid(ref, e.orderId); return { status: "paid" }; }
+  } catch (err) {
+    logger.info("Status belum ada", { orderId: e.orderId, err: String(err && err.message) });
+  }
+  return { status: "unpaid" };
+});
+
+/**
+ * Notifikasi pembayaran Midtrans (Dashboard > Settings > Payment > Notification URL).
+ * Tanda tangan diperiksa, lalu status diambil ulang dari API Midtrans sebelum dipercaya.
+ */
+exports.midtransNotification = onRequest({ secrets: [MIDTRANS_SERVER_KEY] }, async (req, res) => {
+  if (req.method !== "POST") { res.status(405).send("Method not allowed"); return; }
+  const b = req.body || {};
+  const expected = crypto.createHash("sha512")
+    .update(`${b.order_id}${b.status_code}${b.gross_amount}${MIDTRANS_SERVER_KEY.value()}`).digest("hex");
+  if (!b.signature_key || b.signature_key !== expected) { res.status(401).send("Invalid signature"); return; }
+
+  const m = /^JG-([A-Za-z0-9_-]+)-\d+$/.exec(String(b.order_id || ""));
+  if (!m) { res.json({ ok: true, ignored: true }); return; }
+  try {
+    const s = await snap().transaction.status(b.order_id);
+    if (isPaidStatus(s)) await markPaid(db.doc(`projects/${m[1]}`), b.order_id);
+  } catch (err) {
+    logger.error("Verifikasi notifikasi gagal", { orderId: b.order_id, err: String(err && err.message) });
+    res.status(500).send("retry");
+    return;
+  }
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Konfirmasi hasil -> saldo pekerja
+// ---------------------------------------------------------------------------
+
+exports.releaseEscrow = onCall(async (req) => {
+  const uid = requireAuth(req);
+  const { ref } = await loadProject(req.data && req.data.projectId);
+  const p = await db.runTransaction(async (tx) => {
+    const d = await tx.get(ref);
+    const pr = d.data();
+    if (pr.ownerId !== uid) throw new HttpsError("permission-denied", "Hanya pemberi kerja yang bisa menerima hasil.");
+    if (pr.status !== "review") throw new HttpsError("failed-precondition", "Hasil belum dikirim atau sudah diproses.");
+    if (!pr.escrow || pr.escrow.status !== "ditahan") throw new HttpsError("failed-precondition", "Dana rekber belum masuk.");
+    const now = Date.now();
+    const amount = Math.round(pr.escrow.price);
+    const wallet = db.doc(`wallets/${pr.freelancerId}`);
+    tx.update(ref, { status: "selesai", "escrow.status": "dicairkan", "escrow.releasedAt": now, "escrow.paidOutAt": now, finishedAt: now, updatedAt: now });
+    tx.set(wallet, { balance: FieldValue.increment(amount), totalEarned: FieldValue.increment(amount), updatedAt: now }, { merge: true });
+    tx.set(wallet.collection("ledger").doc(`proyek-${ref.id}`), {
+      type: "masuk", amount, projectId: ref.id, note: `Pembayaran proyek "${pr.title}"`, at: now,
+    });
+    return pr;
+  });
+  await systemMessage(p, ref.id, `Hasil "${p.title}" diterima. ${rupiah(p.escrow.price)} sudah masuk ke saldo pekerja dan bisa ditarik kapan saja.`);
+  return { ok: true };
+});
+
+// ---------------------------------------------------------------------------
+// Tarik saldo -> Midtrans Payouts
+// ---------------------------------------------------------------------------
+
+/** Daftar bank tujuan dari Midtrans Payouts (untuk dropdown di aplikasi). */
+exports.listBanks = onCall({ secrets: [PAYOUT_CREATOR_KEY, PAYOUT_APPROVER_KEY] }, async (req) => {
+  requireAuth(req);
+  if (!payoutsEnabled()) return { banks: [], payouts: false };
+  try {
+    const r = await iris(PAYOUT_CREATOR_KEY).getBeneficiaryBanks();
+    return { banks: (r.beneficiary_banks || []).map((b) => ({ code: b.code, name: b.name })), payouts: true };
+  } catch (err) {
+    logger.warn("Daftar bank gagal", { err: String(err && err.message) });
+    return { banks: [], payouts: true };
+  }
+});
+
+/** Memeriksa nama pemilik rekening sebelum disimpan. */
+exports.validateBankAccount = onCall({ secrets: [PAYOUT_CREATOR_KEY, PAYOUT_APPROVER_KEY] }, async (req) => {
+  requireAuth(req);
+  if (!payoutsEnabled()) return { ok: true, checked: false };
+  const bank = String((req.data && req.data.bankCode) || "");
+  const account = String((req.data && req.data.account) || "").replace(/\D/g, "");
+  if (!bank || !account) throw new HttpsError("invalid-argument", "Pilih bank dan isi nomor rekening.");
+  try {
+    const r = await iris(PAYOUT_CREATOR_KEY).validateBankAccount({ bank, account });
+    return { ok: true, checked: true, accountName: r.account_name || "" };
+  } catch (err) {
+    throw new HttpsError("not-found", "Rekening tidak ditemukan. Periksa bank dan nomor rekening.");
+  }
+});
+
+exports.requestWithdrawal = onCall({ secrets: [PAYOUT_CREATOR_KEY, PAYOUT_APPROVER_KEY] }, async (req) => {
+  const uid = requireAuth(req);
+  const amount = Math.floor(Number(req.data && req.data.amount) || 0);
+  const min = Number(MIN_WITHDRAWAL.value()) || 50000;
+  if (amount < min) throw new HttpsError("invalid-argument", `Minimal penarikan ${rupiah(min)}.`);
+
+  const priv = (await db.doc(`private/${uid}`).get()).data() || {};
+  if (!priv.bankCode || !priv.bankAccount || !priv.bankHolder) {
+    throw new HttpsError("failed-precondition", "Atur rekening pencairan dulu di menu Akun.");
+  }
+  const wref = db.collection("withdrawals").doc();
+  const wallet = db.doc(`wallets/${uid}`);
+  const now = Date.now();
+  await db.runTransaction(async (tx) => {
+    const w = (await tx.get(wallet)).data() || {};
+    if ((w.balance || 0) < amount) throw new HttpsError("failed-precondition", "Saldo tidak cukup.");
+    tx.set(wallet, { balance: FieldValue.increment(-amount), updatedAt: now }, { merge: true });
+    tx.set(wallet.collection("ledger").doc(`tarik-${wref.id}`), { type: "keluar", amount, withdrawalId: wref.id, note: "Tarik saldo ke rekening", at: now });
+    tx.set(wref, {
+      freelancerId: uid, amount, bankCode: priv.bankCode, bankName: priv.bankName || priv.bankCode,
+      bankAccount: priv.bankAccount, bankHolder: priv.bankHolder, status: "menunggu", referenceNo: "", createdAt: now, updatedAt: now,
+    });
+  });
+
+  if (!payoutsEnabled()) return { status: "menunggu", manual: true };
+
+  try {
+    const created = await iris(PAYOUT_CREATOR_KEY).createPayouts({
+      payouts: [{
+        beneficiary_name: priv.bankHolder.slice(0, 100),
+        beneficiary_account: priv.bankAccount,
+        beneficiary_bank: priv.bankCode,
+        beneficiary_email: priv.email || undefined,
+        amount: String(amount),
+        notes: `JasaGambar ${wref.id}`.slice(0, 100),
+      }],
+    });
+    const referenceNo = created.payouts && created.payouts[0] && created.payouts[0].reference_no;
+    if (!referenceNo) throw new Error("tanpa reference_no");
+    await wref.update({ referenceNo, status: "diproses", updatedAt: Date.now() });
+    await iris(PAYOUT_APPROVER_KEY).approvePayouts({ reference_nos: [referenceNo] });
+    return { status: "diproses" };
+  } catch (err) {
+    // Tidak mengembalikan saldo otomatis di sini: jika payout sempat dibuat, saldo bisa terpakai dua kali.
+    // Penarikan tetap tercatat dan bisa diproses ulang atau ditransfer manual oleh admin.
+    logger.error("Payout gagal dibuat/disetujui", { withdrawalId: wref.id, err: String(err && err.message), body: err && err.ApiResponse });
+    await wref.update({ status: "perlu_dicek", error: String(err && err.message).slice(0, 300), updatedAt: Date.now() });
+    return { status: "perlu_dicek" };
+  }
+});
+
+/** Memperbarui status penarikan dari data resmi Midtrans Payouts. */
+async function syncWithdrawal(doc) {
+  const w = doc.data();
+  if (!w.referenceNo || !["diproses", "perlu_dicek"].includes(w.status)) return w.status;
+  const d = await iris(PAYOUT_CREATOR_KEY).getPayoutDetails(w.referenceNo);
+  const s = String(d.status || "").toLowerCase();
+  const now = Date.now();
+  if (s === "completed") {
+    await doc.ref.update({ status: "berhasil", updatedAt: now, completedAt: now });
+    return "berhasil";
+  }
+  if (s === "failed" || s === "rejected") {
+    await db.runTransaction(async (tx) => {
+      const cur = (await tx.get(doc.ref)).data();
+      if (cur.status === "gagal") return;
+      const wallet = db.doc(`wallets/${w.freelancerId}`);
+      tx.update(doc.ref, { status: "gagal", updatedAt: now, error: String(d.error_message || s).slice(0, 300) });
+      tx.set(wallet, { balance: FieldValue.increment(w.amount), updatedAt: now }, { merge: true });
+      tx.set(wallet.collection("ledger").doc(`refund-${doc.id}`), { type: "masuk", amount: w.amount, withdrawalId: doc.id, note: "Penarikan gagal, saldo dikembalikan", at: now });
+    });
+    return "gagal";
+  }
+  return w.status;
+}
+
+/**
+ * Notifikasi Midtrans Payouts (Dashboard Payouts > Settings > Notification URL).
+ * Tanda tangan Iris-Signature diperiksa bila merchant key diisi, lalu status diambil ulang.
+ */
+exports.payoutNotification = onRequest({ secrets: [PAYOUT_CREATOR_KEY, PAYOUT_APPROVER_KEY, PAYOUT_MERCHANT_KEY] }, async (req, res) => {
+  if (req.method !== "POST") { res.status(405).send("Method not allowed"); return; }
+  if (hasKey(PAYOUT_MERCHANT_KEY)) {
+    const raw = req.rawBody ? req.rawBody.toString("utf8") : JSON.stringify(req.body || {});
+    const sig = crypto.createHash("sha512").update(raw + PAYOUT_MERCHANT_KEY.value()).digest("hex");
+    if (req.get("Iris-Signature") !== sig) { res.status(401).send("Invalid signature"); return; }
+  }
+  const ref = String((req.body && req.body.reference_no) || "");
+  if (!ref) { res.json({ ok: true }); return; }
+  const q = await db.collection("withdrawals").where("referenceNo", "==", ref).limit(1).get();
+  if (!q.empty) {
+    try { await syncWithdrawal(q.docs[0]); } catch (err) {
+      logger.error("Sinkron payout gagal", { ref, err: String(err && err.message) });
+      res.status(500).send("retry");
+      return;
+    }
+  }
+  res.json({ ok: true });
+});
+
+/** Pekerja bisa menekan "perbarui status" pada penarikan. */
+exports.refreshWithdrawal = onCall({ secrets: [PAYOUT_CREATOR_KEY, PAYOUT_APPROVER_KEY] }, async (req) => {
+  const uid = requireAuth(req);
+  const id = String((req.data && req.data.withdrawalId) || "");
+  if (!/^[A-Za-z0-9]{1,40}$/.test(id)) throw new HttpsError("invalid-argument", "Penarikan tidak valid.");
+  const doc = await db.doc(`withdrawals/${id}`).get();
+  if (!doc.exists || doc.get("freelancerId") !== uid) throw new HttpsError("not-found", "Penarikan tidak ditemukan.");
+  if (!payoutsEnabled()) return { status: doc.get("status") };
+  return { status: await syncWithdrawal(doc) };
+});
+
+/** Admin: tandai penarikan manual sudah ditransfer (dipakai selama Payouts belum aktif). */
+exports.markWithdrawalPaid = onCall(async (req) => {
+  const uid = requireAuth(req);
+  const admins = ADMIN_UIDS.value().split(",").map((s) => s.trim()).filter(Boolean);
+  if (!admins.includes(uid)) throw new HttpsError("permission-denied", "Khusus admin.");
+  const id = String((req.data && req.data.withdrawalId) || "");
+  const ref = db.doc(`withdrawals/${id}`);
+  const doc = await ref.get();
+  if (!doc.exists) throw new HttpsError("not-found", "Penarikan tidak ditemukan.");
+  if (!["menunggu", "perlu_dicek"].includes(doc.get("status"))) throw new HttpsError("failed-precondition", "Status penarikan tidak bisa diubah.");
+  const now = Date.now();
+  await ref.update({ status: "berhasil", manual: true, paidBy: uid, note: String((req.data && req.data.note) || "").slice(0, 200), completedAt: now, updatedAt: now });
+  return { ok: true };
+});
+
+/** Menghitung jumlah penawaran yang tampil di kartu proyek. */
+exports.countOffer = onDocumentCreated("projects/{pid}/offers/{fid}", async (event) => {
+  await db.doc(`projects/${event.params.pid}`).update({ offerCount: FieldValue.increment(1) });
+});

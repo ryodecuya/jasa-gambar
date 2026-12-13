@@ -1,0 +1,156 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function myRole() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role; }
+    function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // Profil publik: boleh dilihat siapa saja (website preview juga membacanya).
+    match /users/{uid} {
+      allow read: if true;
+      allow create, update: if isMe(uid)
+        && request.resource.data.role in ['pekerja', 'pemberi']
+        && request.resource.data.name is string && request.resource.data.name.size() <= 100;
+      allow delete: if false;
+    }
+
+    // Data pribadi (email, HP, rekening): hanya pemiliknya.
+    match /private/{uid} {
+      allow read, write: if isMe(uid);
+    }
+
+    match /projects/{pid} {
+      allow read: if true;
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && myRole() == 'pemberi'
+        && request.resource.data.status == 'terbuka'
+        && request.resource.data.freelancerId == ''
+        && request.resource.data.offerCount == 0
+        && request.resource.data.revisions == 0
+        && request.resource.data.escrow.status == 'belum'
+        && request.resource.data.escrow.amount == 0
+        && request.resource.data.escrow.link == ''
+        && request.resource.data.budget is int && request.resource.data.budget > 0;
+
+      function offerMatches() {
+        let o = get(/databases/$(database)/documents/projects/$(pid)/offers/$(request.resource.data.offerId)).data;
+        return o.freelancerId == request.resource.data.freelancerId
+          && o.price == request.resource.data.agreedPrice
+          && o.days == request.resource.data.agreedDays
+          && o.status == 'menunggu';
+      }
+
+      // Perubahan oleh pemberi kerja. Status 'dikerjakan' dan 'selesai' hanya diatur Cloud Functions
+      // (setelah dana rekber masuk / dilepas), jadi tidak bisa dipalsukan dari aplikasi.
+      function ownerUpdate() {
+        let s0 = resource.data.status;
+        let s1 = request.resource.data.status;
+        let k = changedKeys();
+        return isMe(resource.data.ownerId)
+          && !k.hasAny(['ownerId', 'escrow', 'offerCount', 'createdAt'])
+          && (
+            (s0 == 'terbuka' && s1 == 'terbuka'
+              && k.hasOnly(['title', 'scope', 'budget', 'deadline', 'files', 'category', 'discipline', 'jobType', 'updatedAt']))
+            || (s0 == 'terbuka' && s1 == 'menunggu_pembayaran'
+              && k.hasOnly(['status', 'freelancerId', 'offerId', 'agreedPrice', 'agreedDays', 'updatedAt'])
+              && offerMatches())
+            || (s0 == 'review' && s1 == 'revisi'
+              && k.hasOnly(['status', 'revisions', 'updatedAt'])
+              && request.resource.data.revisions == resource.data.revisions + 1)
+            || (s0 in ['terbuka', 'menunggu_pembayaran'] && s1 == 'dibatalkan'
+              && k.hasOnly(['status', 'updatedAt'])
+              && resource.data.escrow.status in ['belum', 'menunggu_bayar'])
+          );
+      }
+
+      // Pekerja yang terpilih hanya bisa menandai hasil sudah dikirim.
+      function freelancerUpdate() {
+        return isMe(resource.data.freelancerId)
+          && resource.data.status in ['dikerjakan', 'revisi']
+          && request.resource.data.status == 'review'
+          && changedKeys().hasOnly(['status', 'updatedAt']);
+      }
+
+      allow update: if ownerUpdate() || freelancerUpdate();
+      allow delete: if false;
+
+      function project() { return get(/databases/$(database)/documents/projects/$(pid)).data; }
+      function isParty() { return isMe(project().ownerId) || isMe(project().freelancerId); }
+
+      // Penawaran: id dokumen = uid pekerja.
+      match /offers/{fid} {
+        allow read: if isMe(fid) || isMe(project().ownerId);
+        allow create, update: if isMe(fid)
+          && myRole() == 'pekerja'
+          && project().status == 'terbuka'
+          && project().ownerId != request.auth.uid
+          && request.resource.data.freelancerId == fid
+          && request.resource.data.projectId == pid
+          && request.resource.data.status == 'menunggu'
+          && request.resource.data.price is int && request.resource.data.price > 0
+          && request.resource.data.days is int && request.resource.data.days > 0;
+        allow update: if isMe(project().ownerId)
+          && changedKeys().hasOnly(['status'])
+          && request.resource.data.status in ['diterima', 'ditolak'];
+        allow delete: if false;
+      }
+
+      // Riwayat kirim hasil / permintaan revisi.
+      match /deliveries/{did} {
+        allow read: if isParty();
+        allow create: if request.resource.data.by == request.auth.uid && (
+          (isMe(project().freelancerId) && request.resource.data.kind == 'hasil' && project().status in ['dikerjakan', 'revisi'])
+          || (isMe(project().ownerId) && request.resource.data.kind == 'revisi' && project().status == 'review')
+        );
+        allow update, delete: if false;
+      }
+    }
+
+    // Halaman "Pekerjaan saya" membaca semua penawaran milik pekerja (collection group).
+    match /{path=**}/offers/{fid} {
+      allow read: if signedIn() && resource.data.freelancerId == request.auth.uid;
+    }
+
+    match /chats/{cid} {
+      function members() { return request.resource.data.members; }
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn()
+        && members().size() == 2
+        && request.auth.uid in members()
+        && (cid == members()[0] + '_' + members()[1] || cid == members()[1] + '_' + members()[0]);
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.members
+        && request.resource.data.members == resource.data.members;
+
+      match /messages/{mid} {
+        function chat() { return get(/databases/$(database)/documents/chats/$(cid)).data; }
+        allow read: if signedIn() && request.auth.uid in chat().members;
+        allow create: if signedIn()
+          && request.auth.uid in chat().members
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() <= 3000;
+        allow update, delete: if false;
+      }
+    }
+
+    // Saldo pekerja dan riwayatnya: hanya ditulis Cloud Functions.
+    match /wallets/{uid} {
+      allow read: if isMe(uid);
+      allow write: if false;
+      match /ledger/{id} {
+        allow read: if isMe(uid);
+        allow write: if false;
+      }
+    }
+
+    // Penarikan saldo ke rekening: hanya ditulis Cloud Functions.
+    match /withdrawals/{id} {
+      allow read: if signedIn() && resource.data.freelancerId == request.auth.uid;
+      allow write: if false;
+    }
+  }
+}

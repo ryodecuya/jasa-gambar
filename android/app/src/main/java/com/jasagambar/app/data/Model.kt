@@ -1,0 +1,247 @@
+package com.jasagambar.app.data
+
+import com.google.firebase.firestore.DocumentId
+
+const val ROLE_PEKERJA = "pekerja"
+const val ROLE_PEMBERI = "pemberi"
+
+data class FileRef(
+    val url: String = "",
+    val path: String = "",
+    val name: String = "",
+    val type: String = "",
+)
+
+data class PortfolioItem(
+    val url: String = "",
+    val path: String = "",
+    val name: String = "",
+    val type: String = "",
+    val title: String = "",
+    val desc: String = "",
+)
+
+data class UserProfile(
+    @DocumentId val id: String = "",
+    val role: String = "",
+    val name: String = "",
+    val photoUrl: String = "",
+    val city: String = "",
+    val bio: String = "",
+    // pekerja
+    val headline: String = "",
+    val categories: List<String> = emptyList(),
+    val disciplines: List<String> = emptyList(),
+    val software: List<String> = emptyList(),
+    val years: Long = 0,
+    val rate: Long = 0,
+    val certs: String = "",
+    val portfolio: List<PortfolioItem> = emptyList(),
+    // pemberi kerja
+    val company: String = "",
+    val field: String = "",
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+) {
+    fun shownName(): String = if (role == ROLE_PEMBERI && company.isNotBlank()) company else name.ifBlank { "Pengguna" }
+}
+
+/** Data pribadi, hanya bisa dibaca pemiliknya. */
+data class PrivateInfo(
+    val email: String = "",
+    val phone: String = "",
+    val bankCode: String = "",
+    val bankName: String = "",
+    val bankAccount: String = "",
+    val bankHolder: String = "",
+)
+
+data class Wallet(
+    val balance: Long = 0,
+    val totalEarned: Long = 0,
+    val updatedAt: Long = 0,
+)
+
+data class LedgerEntry(
+    @DocumentId val id: String = "",
+    val type: String = "",
+    val amount: Long = 0,
+    val note: String = "",
+    val projectId: String = "",
+    val withdrawalId: String = "",
+    val at: Long = 0,
+)
+
+data class Withdrawal(
+    @DocumentId val id: String = "",
+    val freelancerId: String = "",
+    val amount: Long = 0,
+    val bankCode: String = "",
+    val bankName: String = "",
+    val bankAccount: String = "",
+    val bankHolder: String = "",
+    val status: String = "",
+    val referenceNo: String = "",
+    val error: String = "",
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+    val completedAt: Long = 0,
+)
+
+data class Bank(val code: String = "", val name: String = "")
+
+data class Escrow(
+    val status: String = "belum",
+    val orderId: String = "",
+    val invoiceId: String = "",
+    val transactionId: String = "",
+    val link: String = "",
+    val amount: Long = 0,
+    val price: Long = 0,
+    val fee: Long = 0,
+    val expiredAt: Long = 0,
+    val paidAt: Long = 0,
+    val releasedAt: Long = 0,
+    val paidOutAt: Long = 0,
+)
+
+data class Project(
+    @DocumentId val id: String = "",
+    val ownerId: String = "",
+    val ownerName: String = "",
+    val title: String = "",
+    val category: String = "",
+    val discipline: String = "",
+    val jobType: String = "",
+    val scope: String = "",
+    val budget: Long = 0,
+    val deadline: String = "",
+    val files: List<FileRef> = emptyList(),
+    val status: String = "terbuka",
+    val freelancerId: String = "",
+    val offerId: String = "",
+    val agreedPrice: Long = 0,
+    val agreedDays: Long = 0,
+    val revisions: Long = 0,
+    val offerCount: Long = 0,
+    val escrow: Escrow = Escrow(),
+    val startedAt: Long = 0,
+    val finishedAt: Long = 0,
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+)
+
+data class Offer(
+    @DocumentId val id: String = "",
+    val projectId: String = "",
+    val projectTitle: String = "",
+    val ownerId: String = "",
+    val freelancerId: String = "",
+    val freelancerName: String = "",
+    val price: Long = 0,
+    val days: Long = 0,
+    val note: String = "",
+    val status: String = "menunggu",
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+)
+
+data class Delivery(
+    @DocumentId val id: String = "",
+    val kind: String = "hasil",
+    val by: String = "",
+    val note: String = "",
+    val files: List<FileRef> = emptyList(),
+    val at: Long = 0,
+)
+
+data class Chat(
+    @DocumentId val id: String = "",
+    val members: List<String> = emptyList(),
+    val names: Map<String, String> = emptyMap(),
+    val lastText: String = "",
+    val lastAt: Long = 0,
+    val projectId: String = "",
+)
+
+data class Message(
+    @DocumentId val id: String = "",
+    val from: String = "",
+    val text: String = "",
+    val file: FileRef? = null,
+    val projectId: String = "",
+    val at: Long = 0,
+)
+
+object Catalog {
+    val categories = listOf("MEP", "Arsitektur", "Struktur")
+
+    val disciplines = mapOf(
+        "MEP" to listOf("Elektrikal", "Plumbing", "HVAC", "Fire protection"),
+        "Arsitektur" to listOf("Gambar kerja", "Desain interior", "3D & rendering", "Lansekap"),
+        "Struktur" to listOf("Beton bertulang", "Baja", "Pondasi", "Analisis struktur"),
+    )
+
+    val jobTypes = mapOf(
+        "MEP" to listOf(
+            "Wiring diagram panel", "Single line diagram", "Instalasi penerangan & stop kontak",
+            "Sistem air bersih", "Sistem air kotor & air bekas", "Layout ducting HVAC",
+            "Fire alarm", "Sprinkler & hydrant", "Shop drawing MEP", "As-built drawing MEP", "Perhitungan & BOQ MEP", "Lainnya",
+        ),
+        "Arsitektur" to listOf(
+            "Gambar kerja arsitektur", "Denah, tampak, potongan", "Desain fasad", "3D & rendering",
+            "Desain interior", "Gambar untuk PBG/IMB", "Shop drawing arsitektur", "Perhitungan & BOQ arsitektur", "Lainnya",
+        ),
+        "Struktur" to listOf(
+            "Gambar kerja struktur", "Perhitungan struktur", "Detail penulangan", "Struktur baja",
+            "Pondasi", "Shop drawing struktur", "Perhitungan & BOQ struktur", "Lainnya",
+        ),
+    )
+
+    val software = listOf(
+        "AutoCAD", "Revit", "SketchUp", "ArchiCAD", "Lumion", "Enscape", "ETAP", "Dialux",
+        "EPLAN", "Navisworks", "ETABS", "SAP2000", "Tekla",
+    )
+
+    val statusLabel = mapOf(
+        "terbuka" to "Terbuka",
+        "menunggu_pembayaran" to "Menunggu dana rekber",
+        "dikerjakan" to "Dikerjakan",
+        "review" to "Menunggu review",
+        "revisi" to "Revisi",
+        "selesai" to "Selesai",
+        "dibatalkan" to "Dibatalkan",
+    )
+
+    val escrowLabel = mapOf(
+        "belum" to "Belum dibayar",
+        "menunggu_bayar" to "Menunggu pembayaran",
+        "ditahan" to "Dana ditahan di rekber",
+        "dicairkan" to "Dana sudah masuk ke saldo pekerja",
+    )
+
+    val withdrawalLabel = mapOf(
+        "menunggu" to "Menunggu diproses",
+        "diproses" to "Sedang ditransfer",
+        "perlu_dicek" to "Sedang dicek admin",
+        "berhasil" to "Berhasil",
+        "gagal" to "Gagal, saldo dikembalikan",
+    )
+
+    /** Dipakai jika daftar bank dari Midtrans Payouts belum tersedia. */
+    val fallbackBanks = listOf(
+        Bank("bca", "BCA"), Bank("mandiri", "Mandiri"), Bank("bni", "BNI"), Bank("bri", "BRI"),
+        Bank("cimb", "CIMB Niaga"), Bank("permata", "Permata"), Bank("danamon", "Danamon"), Bank("btn", "BTN"),
+    )
+
+    val offerLabel = mapOf("menunggu" to "Menunggu", "diterima" to "Diterima", "ditolak" to "Tidak dipilih")
+
+    /** Urutan alur kerja untuk indikator langkah. */
+    val flow = listOf(
+        "terbuka" to "Penawaran",
+        "menunggu_pembayaran" to "Dana rekber",
+        "dikerjakan" to "Pengerjaan",
+        "review" to "Review",
+        "selesai" to "Serah terima",
+    )
+}

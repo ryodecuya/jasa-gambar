@@ -1,0 +1,68 @@
+import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
+import { doc, setDoc, updateDoc, getDoc, getDocs, collection, collectionGroup, query, where, writeBatch, addDoc, orderBy } from "firebase/firestore";
+import fs from "fs";
+const env = await initializeTestEnvironment({ projectId: "demo-jg", firestore: { rules: fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"), host: "127.0.0.1", port: 8080 } });
+const K = env.authenticatedContext("kon").firestore(), F = env.authenticatedContext("fre").firestore(), X = env.authenticatedContext("xxx").firestore(), A = env.unauthenticatedContext().firestore();
+let n = 0, bad = 0;
+const t = async (name, p) => { n++; try { await p; console.log("ok  ", name); } catch (e) { bad++; console.log("FAIL", name, e.message?.slice(0, 160)); } };
+const escrow = { status: "belum", invoiceId: "", transactionId: "", link: "", amount: 0, price: 0, fee: 0, expiredAt: 0, paidAt: 0, releasedAt: 0, paidOutAt: 0 };
+const proj = { ownerId: "kon", ownerName: "PT", title: "Panel", category: "MEP", discipline: "Elektrikal", jobType: "Wiring diagram panel", scope: "x", budget: 2000000, deadline: "2027-01-01", files: [], status: "terbuka", freelancerId: "", offerId: "", agreedPrice: 0, agreedDays: 0, revisions: 0, offerCount: 0, escrow, startedAt: 0, finishedAt: 0, createdAt: 1, updatedAt: 1 };
+await t("kon profile", assertSucceeds(setDoc(doc(K, "users/kon"), { role: "pemberi", name: "Kon", company: "PT" })));
+await t("fre profile", assertSucceeds(setDoc(doc(F, "users/fre"), { role: "pekerja", name: "Fre" })));
+await t("xxx profile", assertSucceeds(setDoc(doc(X, "users/xxx"), { role: "pekerja", name: "X" })));
+await t("cannot write other profile", assertFails(setDoc(doc(F, "users/kon"), { role: "pekerja", name: "h" })));
+await t("private own", assertSucceeds(setDoc(doc(K, "private/kon"), { email: "a@b", phone: "08" })));
+await t("private other read", assertFails(getDoc(doc(F, "private/kon"))));
+await t("pekerja cannot post project", assertFails(setDoc(doc(F, "projects/p0"), { ...proj, ownerId: "fre" })));
+await t("kon posts project", assertSucceeds(setDoc(doc(K, "projects/p1"), proj)));
+await t("cannot post with escrow paid", assertFails(setDoc(doc(K, "projects/p2"), { ...proj, escrow: { ...escrow, status: "ditahan" } })));
+await t("anon reads open projects", assertSucceeds(getDocs(query(collection(A, "projects"), where("status", "==", "terbuka"), orderBy("createdAt", "desc")))));
+await t("anon reads talents", assertSucceeds(getDocs(query(collection(A, "users"), where("role", "==", "pekerja")))));
+const offer = { projectId: "p1", projectTitle: "Panel", ownerId: "kon", freelancerId: "fre", freelancerName: "Fre", price: 1800000, days: 7, note: "", status: "menunggu", createdAt: 1, updatedAt: 1 };
+await t("fre offers", assertSucceeds(setDoc(doc(F, "projects/p1/offers/fre"), offer)));
+await t("fre updates offer", assertSucceeds(setDoc(doc(F, "projects/p1/offers/fre"), { ...offer, price: 1700000 })));
+await t("cannot offer as someone else", assertFails(setDoc(doc(F, "projects/p1/offers/xxx"), { ...offer, freelancerId: "xxx" })));
+await t("xxx offers", assertSucceeds(setDoc(doc(X, "projects/p1/offers/xxx"), { ...offer, freelancerId: "xxx", freelancerName: "X", price: 1900000 })));
+await t("xxx cannot read fre offer", assertFails(getDoc(doc(X, "projects/p1/offers/fre"))));
+await t("kon reads offers", assertSucceeds(getDocs(collection(K, "projects/p1/offers"))));
+await t("fre reads own offers (group)", assertSucceeds(getDocs(query(collectionGroup(F, "offers"), where("freelancerId", "==", "fre")))));
+await t("fre cannot set status dikerjakan", assertFails(updateDoc(doc(F, "projects/p1"), { status: "dikerjakan" })));
+await t("kon cannot pick with wrong price", assertFails(updateDoc(doc(K, "projects/p1"), { status: "menunggu_pembayaran", freelancerId: "fre", offerId: "fre", agreedPrice: 1, agreedDays: 7, updatedAt: 2 })));
+{ const b = writeBatch(K);
+  b.update(doc(K, "projects/p1"), { status: "menunggu_pembayaran", freelancerId: "fre", offerId: "fre", agreedPrice: 1700000, agreedDays: 7, updatedAt: 2 });
+  b.update(doc(K, "projects/p1/offers/fre"), { status: "diterima" });
+  b.update(doc(K, "projects/p1/offers/xxx"), { status: "ditolak" });
+  await t("kon chooses offer (batch)", assertSucceeds(b.commit())); }
+await t("kon cannot self-start work", assertFails(updateDoc(doc(K, "projects/p1"), { status: "dikerjakan", updatedAt: 3 })));
+await t("kon cannot fake escrow", assertFails(updateDoc(doc(K, "projects/p1"), { "escrow.status": "ditahan" })));
+// simulate function marking paid
+await env.withSecurityRulesDisabled(async (c) => updateDoc(doc(c.firestore(), "projects/p1"), { status: "dikerjakan", "escrow.status": "ditahan" }));
+await t("kon cannot cancel after paid", assertFails(updateDoc(doc(K, "projects/p1"), { status: "dibatalkan", updatedAt: 4 })));
+{ const b = writeBatch(F);
+  b.set(doc(collection(F, "projects/p1/deliveries")), { kind: "hasil", by: "fre", note: "ok", files: [], at: 5 });
+  b.update(doc(F, "projects/p1"), { status: "review", updatedAt: 5 });
+  await t("fre delivers (batch)", assertSucceeds(b.commit())); }
+await t("xxx cannot read deliveries", assertFails(getDocs(collection(X, "projects/p1/deliveries"))));
+{ const b = writeBatch(K);
+  b.set(doc(collection(K, "projects/p1/deliveries")), { kind: "revisi", by: "kon", note: "fix", files: [], at: 6 });
+  b.update(doc(K, "projects/p1"), { status: "revisi", revisions: 1, updatedAt: 6 });
+  await t("kon requests revision (batch)", assertSucceeds(b.commit())); }
+await t("kon cannot finish directly", assertFails(updateDoc(doc(K, "projects/p1"), { status: "selesai", updatedAt: 7 })));
+// chat
+const cid = ["fre", "kon"].sort().join("_");
+await t("chat create via merge", assertSucceeds(setDoc(doc(K, "chats/" + cid), { members: ["fre", "kon"], names: { kon: "PT", fre: "Fre" } }, { merge: true })));
+await t("chat update via merge", assertSucceeds(setDoc(doc(F, "chats/" + cid), { members: ["fre", "kon"], lastText: "hi", lastAt: 9 }, { merge: true })));
+await t("send message", assertSucceeds(addDoc(collection(F, "chats/" + cid + "/messages"), { from: "fre", text: "hi", file: null, projectId: "", at: 9 })));
+await t("xxx cannot read chat", assertFails(getDocs(collection(X, "chats/" + cid + "/messages"))));
+await t("cannot spoof sender", assertFails(addDoc(collection(K, "chats/" + cid + "/messages"), { from: "fre", text: "x", at: 9 })));
+await t("list my chats", assertSucceeds(getDocs(query(collection(K, "chats"), where("members", "array-contains", "kon"), orderBy("lastAt", "desc")))));
+await t("bad chat id", assertFails(setDoc(doc(X, "chats/abc"), { members: ["xxx", "kon"] })));
+await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), "wallets/fre"), { balance: 100 }); await setDoc(doc(c.firestore(), "withdrawals/w1"), { freelancerId: "fre", amount: 50, createdAt: 1 }); });
+await t("fre reads own wallet", assertSucceeds(getDoc(doc(F, "wallets/fre"))));
+await t("fre cannot write wallet", assertFails(setDoc(doc(F, "wallets/fre"), { balance: 999999 })));
+await t("xxx cannot read fre wallet", assertFails(getDoc(doc(X, "wallets/fre"))));
+await t("fre lists own withdrawals", assertSucceeds(getDocs(query(collection(F, "withdrawals"), where("freelancerId", "==", "fre"), orderBy("createdAt", "desc")))));
+await t("fre cannot create withdrawal", assertFails(setDoc(doc(F, "withdrawals/w2"), { freelancerId: "fre", amount: 1 })));
+console.log(`\n${n - bad}/${n} passed`);
+await env.cleanup();
+process.exit(bad ? 1 : 0);

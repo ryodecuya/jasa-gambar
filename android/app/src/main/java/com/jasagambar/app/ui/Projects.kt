@@ -1,0 +1,480 @@
+package com.jasagambar.app.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavHostController
+import com.jasagambar.app.data.Catalog
+import com.jasagambar.app.data.FileRef
+import com.jasagambar.app.data.Offer
+import com.jasagambar.app.data.Project
+import com.jasagambar.app.data.ROLE_PEKERJA
+import com.jasagambar.app.data.ROLE_PEMBERI
+import com.jasagambar.app.data.Repo
+import com.jasagambar.app.data.UserProfile
+import com.jasagambar.app.data.rupiah
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+
+@Composable
+fun ProjectList(me: UserProfile, nav: NavHostController) {
+    val all by remember { Repo.openProjects() }.collectAsState(initial = null)
+    var cat by remember { mutableStateOf("") }
+    var q by remember { mutableStateOf("") }
+    val list = all.orEmpty().filter {
+        (cat.isBlank() || it.category == cat) &&
+            (q.isBlank() || (it.title + " " + it.scope + " " + it.jobType).contains(q, ignoreCase = true))
+    }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 16.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Text("Proyek gambar terbuka", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text("${all.orEmpty().size} proyek sedang mencari pekerja", style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(q, { q = it }, placeholder = { Text("Cari judul atau lingkup") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+                CategoryChips(cat) { cat = it }
+            }
+            when {
+                all == null -> item { Empty("Memuat…") }
+                list.isEmpty() -> item { Empty(if (all!!.isEmpty()) "Belum ada proyek terbuka." else "Tidak ada proyek yang cocok.") }
+                else -> items(list, key = { it.id }) { p -> ProjectCard(p) { nav.navigate(Routes.project(p.id)) } }
+            }
+        }
+        if (me.role == ROLE_PEMBERI) {
+            ExtendedFloatingActionButton(
+                onClick = { nav.navigate(Routes.post()) },
+                icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Pasang proyek") },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun CategoryChips(selected: String, onChange: (String) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+        item { FilterChip(selected = selected.isBlank(), onClick = { onChange("") }, label = { Text("Semua") }) }
+        items(Catalog.categories) { c -> FilterChip(selected = selected == c, onClick = { onChange(c) }, label = { Text(c) }) }
+    }
+}
+
+@Composable
+fun ProjectCard(p: Project, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Spacer(Modifier.padding(4.dp))
+                StatusBadge(p.status)
+            }
+            Tags(listOfNotNull(p.category, p.discipline.ifBlank { null }, p.jobType.ifBlank { null }))
+            Text("Budget ${rupiah(p.budget)}  ·  Deadline ${tanggal(p.deadline)}", style = MaterialTheme.typography.bodyMedium)
+            Text("${p.ownerName}  ·  ${p.offerCount} penawaran", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val p by remember(id) { Repo.project(id) }.collectAsState(initial = null)
+    val project = p ?: run { Column(Modifier.safeDrawingPadding()) { BackBar("Proyek", nav); Loading() }; return }
+    val mine = project.ownerId == Repo.uid
+    val assigned = project.freelancerId == Repo.uid
+    val canSeeOffers = mine || me.role == ROLE_PEKERJA
+    val offers by remember(id, canSeeOffers, mine) {
+        if (mine) Repo.offers(id) else flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
+    val myOffers by remember { if (me.role == ROLE_PEKERJA) Repo.myOffers() else flowOf(emptyList()) }.collectAsState(initial = emptyList())
+    val myOffer = myOffers.firstOrNull { it.projectId == id }
+    val party = mine || assigned
+    val deliveries by remember(id, party) { if (party) Repo.deliveries(id) else flowOf(emptyList()) }.collectAsState(initial = emptyList())
+
+    var offerDlg by remember { mutableStateOf(false) }
+    var deliverDlg by remember { mutableStateOf(false) }
+    var revisiDlg by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun act(block: suspend () -> Unit) {
+        busy = true
+        scope.launch {
+            try { block() } catch (e: Exception) { toast(ctx, errText(e)) }
+            busy = false
+        }
+    }
+
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        BackBar("Detail proyek", nav)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+            Tags(listOfNotNull(project.category, project.discipline.ifBlank { null }, project.jobType.ifBlank { null }))
+            Text(project.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                StatusBadge(project.status)
+                Text(project.ownerName, style = MaterialTheme.typography.bodySmall)
+            }
+            Steps(project.status)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                InfoBox("Budget", rupiah(project.budget), Modifier.weight(1f))
+                InfoBox("Deadline", tanggal(project.deadline), Modifier.weight(1f))
+            }
+            Section("Lingkup pekerjaan") { Text(project.scope) }
+            Section("File referensi") {
+                if (project.files.isEmpty()) Text("Tidak ada file.", style = MaterialTheme.typography.bodySmall) else FileList(project.files, ctx)
+            }
+
+            if (project.freelancerId.isNotBlank()) {
+                Section("Kesepakatan dan rekber") {
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Harga ${rupiah(project.agreedPrice)} · ${project.agreedDays} hari · revisi ke-${project.revisions}")
+                            Text("Status dana: ${Catalog.escrowLabel[project.escrow.status] ?: project.escrow.status}", fontWeight = FontWeight.SemiBold)
+                            if (project.escrow.amount > 0) Text("Tagihan ${rupiah(project.escrow.amount)} (termasuk biaya layanan ${rupiah(project.escrow.fee)})", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+
+            // ----- aksi -----
+            Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (mine) {
+                    when (project.status) {
+                        "terbuka" -> OutlinedButton(onClick = { nav.navigate(Routes.post(project.id)) }, modifier = Modifier.fillMaxWidth()) { Text("Ubah proyek") }
+                        "menunggu_pembayaran" -> {
+                            Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                                act { val link = Repo.escrowLink(project.id); if (link.isNotBlank()) openUrl(ctx, link) else toast(ctx, "Link pembayaran belum tersedia.") }
+                            }) { Text("Bayar ke rekber") }
+                            OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                                act {
+                                    val s = Repo.checkPayment(project.id)
+                                    toast(ctx, if (s == "paid") "Pembayaran diterima. Pekerjaan dimulai." else "Pembayaran belum terdeteksi.")
+                                }
+                            }) { Text("Saya sudah bayar, cek status") }
+                        }
+                        "review" -> {
+                            Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                                confirm = "Terima hasil? Dana rekber langsung masuk ke saldo pekerja dan tidak bisa dibatalkan." to { act { Repo.releaseEscrow(project.id); toast(ctx, "Proyek selesai. Dana sudah masuk ke saldo pekerja.") } }
+                            }) { Text("Terima hasil dan bayar pekerja") }
+                            OutlinedButton(enabled = !busy, onClick = { revisiDlg = true }, modifier = Modifier.fillMaxWidth()) { Text("Minta revisi") }
+                        }
+                    }
+                    if (project.freelancerId.isNotBlank()) OutlinedButton(onClick = { nav.navigate(Routes.chat(project.freelancerId)) }, modifier = Modifier.fillMaxWidth()) { Text("Chat pekerja") }
+                    if (project.status == "terbuka" || (project.status == "menunggu_pembayaran" && project.escrow.status != "ditahan")) {
+                        TextButton(onClick = {
+                            confirm = "Batalkan proyek ini?" to { act { Repo.updateProject(project.id, mapOf("status" to "dibatalkan")) } }
+                        }) { Text("Batalkan proyek") }
+                    }
+                } else if (me.role == ROLE_PEKERJA) {
+                    if (project.status == "terbuka") Button(onClick = { offerDlg = true }, modifier = Modifier.fillMaxWidth()) { Text(if (myOffer == null) "Kirim penawaran" else "Ubah penawaran") }
+                    if (assigned && project.status in listOf("dikerjakan", "revisi")) {
+                        Button(onClick = { deliverDlg = true }, modifier = Modifier.fillMaxWidth()) { Text(if (project.status == "revisi") "Kirim hasil revisi" else "Kirim hasil gambar") }
+                    }
+                    if (assigned && project.status == "menunggu_pembayaran") Text("Menunggu pemberi kerja menyetor dana ke rekber. Mulai kerjakan setelah status berubah menjadi Dikerjakan.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { nav.navigate(Routes.chat(project.ownerId)) }, modifier = Modifier.fillMaxWidth()) { Text("Chat pemberi kerja") }
+                }
+            }
+
+            if (myOffer != null && !mine) {
+                Section("Penawaran Anda") {
+                    Text("${rupiah(myOffer.price)} · ${myOffer.days} hari · ${Catalog.offerLabel[myOffer.status] ?: myOffer.status}", fontWeight = FontWeight.SemiBold)
+                    if (myOffer.note.isNotBlank()) Text(myOffer.note)
+                }
+            }
+
+            if (mine) {
+                val sorted = offers.sortedBy { it.price }
+                val minPrice = sorted.minOfOrNull { it.price }
+                val minDays = sorted.minOfOrNull { it.days }
+                Section("Bandingkan penawaran (${offers.size})") {
+                    if (sorted.isEmpty()) Text("Belum ada penawaran. Undang pekerja dari tab Talenta.", style = MaterialTheme.typography.bodySmall)
+                    sorted.forEach { o ->
+                        OfferRow(o, o.price == minPrice && sorted.size > 1, o.days == minDays && sorted.size > 1,
+                            canChoose = project.status == "terbuka" && o.status == "menunggu",
+                            onProfile = { nav.navigate(Routes.talent(o.freelancerId)) },
+                            onChat = { nav.navigate(Routes.chat(o.freelancerId)) },
+                            onChoose = {
+                                confirm = "Pilih ${o.freelancerName} dengan harga ${rupiah(o.price)} dan waktu ${o.days} hari? Setelah itu Anda diminta menyetor dana ke rekber." to {
+                                    act { Repo.chooseOffer(project, o, offers) }
+                                }
+                            })
+                    }
+                }
+            }
+
+            if (party) {
+                Section("Riwayat hasil dan revisi") {
+                    if (deliveries.isEmpty()) Text("Belum ada hasil yang dikirim.", style = MaterialTheme.typography.bodySmall)
+                    deliveries.forEach { d ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Text((if (d.kind == "revisi") "Permintaan revisi" else "Hasil dikirim") + " · " + waktu(d.at), fontWeight = FontWeight.SemiBold)
+                            if (d.note.isNotBlank()) Text(d.note)
+                            FileList(d.files, ctx)
+                            HorizontalDivider(Modifier.padding(top = 6.dp))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+
+    if (offerDlg) OfferDialog(project, me, myOffer) { offerDlg = false }
+    if (deliverDlg) UploadNoteDialog("Kirim hasil gambar", "Catatan untuk pemberi kerja", requireNote = false, onClose = { deliverDlg = false }) { note, files -> Repo.deliver(project, note, files) }
+    if (revisiDlg) UploadNoteDialog("Minta revisi", "Apa yang perlu diperbaiki?", requireNote = true, onClose = { revisiDlg = false }) { note, files -> Repo.requestRevision(project, note, files) }
+    confirm?.let { (text, action) ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = { confirm = null; action() }) { Text("Ya, lanjutkan") } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Batal") } },
+        )
+    }
+}
+
+@Composable
+private fun OfferRow(o: Offer, cheapest: Boolean, fastest: Boolean, canChoose: Boolean, onProfile: () -> Unit, onChat: () -> Unit, onChoose: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.clickable(onClick = onProfile)) {
+                Avatar(o.freelancerName, 36)
+                Text(o.freelancerName, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(Catalog.offerLabel[o.status] ?: o.status, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column { Text(rupiah(o.price), fontWeight = FontWeight.Bold); if (cheapest) Text("Termurah", color = Ok, fontSize = 12.sp) }
+                Column { Text("${o.days} hari", fontWeight = FontWeight.Bold); if (fastest) Text("Tercepat", color = Ok, fontSize = 12.sp) }
+            }
+            if (o.note.isNotBlank()) Text(o.note, style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canChoose) Button(onClick = onChoose) { Text("Pilih") }
+                OutlinedButton(onClick = onChat) { Text("Chat") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfferDialog(p: Project, me: UserProfile, existing: Offer?, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var price by remember { mutableStateOf((existing?.price ?: p.budget).takeIf { it > 0 }?.toString() ?: "") }
+    var days by remember { mutableStateOf(existing?.days?.toString() ?: "") }
+    var note by remember { mutableStateOf(existing?.note ?: "") }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("Penawaran Anda") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Budget ${rupiah(p.budget)} · deadline ${tanggal(p.deadline)}", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(price, { price = it.filter(Char::isDigit).take(11) }, label = { Text("Harga (Rp)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                OutlinedTextField(days, { days = it.filter(Char::isDigit).take(3) }, label = { Text("Waktu pengerjaan (hari)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                OutlinedTextField(note, { note = it.take(1500) }, label = { Text("Catatan: pendekatan, software, jumlah revisi") }, modifier = Modifier.height(120.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                val pr = price.toLongOrNull() ?: 0; val d = days.toLongOrNull() ?: 0
+                if (pr <= 0 || d <= 0) { toast(ctx, "Isi harga dan waktu pengerjaan."); return@TextButton }
+                busy = true
+                scope.launch {
+                    try { Repo.sendOffer(p, me, pr, d, note.trim(), existing); toast(ctx, "Penawaran terkirim"); onClose() }
+                    catch (e: Exception) { toast(ctx, errText(e)) }
+                    busy = false
+                }
+            }) { Text("Kirim") }
+        },
+        dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Batal") } },
+    )
+}
+
+@Composable
+fun UploadNoteDialog(title: String, noteLabel: String, requireNote: Boolean, onClose: () -> Unit, onSubmit: suspend (String, List<FileRef>) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf("") }
+    var uris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris = uris + it }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(note, { note = it.take(2000) }, label = { Text(noteLabel) }, modifier = Modifier.height(120.dp))
+                OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Lampirkan file (${uris.size})") }
+                if (busy) Text("Mengunggah dan mengirim…")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                if (requireNote && note.isBlank()) { toast(ctx, "Isi catatan."); return@TextButton }
+                if (note.isBlank() && uris.isEmpty()) { toast(ctx, "Lampirkan file atau tulis catatan."); return@TextButton }
+                busy = true
+                scope.launch {
+                    try {
+                        val files = uris.map { Repo.upload(ctx, it, "files") }
+                        onSubmit(note.trim(), files)
+                        toast(ctx, "Terkirim"); onClose()
+                    } catch (e: Exception) { toast(ctx, errText(e)) }
+                    busy = false
+                }
+            }) { Text("Kirim") }
+        },
+        dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Batal") } },
+    )
+}
+
+@Composable
+fun PostProject(editId: String, me: UserProfile, nav: NavHostController) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val existing by remember(editId) { if (editId.isNotBlank()) Repo.project(editId) else flowOf(null) }.collectAsState(initial = null)
+    if (editId.isNotBlank() && existing == null) { Column(Modifier.safeDrawingPadding()) { BackBar("Ubah proyek", nav); Loading() }; return }
+    val e = existing
+    var title by remember(e) { mutableStateOf(e?.title ?: "") }
+    var cat by remember(e) { mutableStateOf(e?.category ?: "MEP") }
+    var disc by remember(e) { mutableStateOf(e?.discipline ?: "") }
+    var type by remember(e) { mutableStateOf(e?.jobType ?: "") }
+    var scope_ by remember(e) { mutableStateOf(e?.scope ?: "") }
+    var budget by remember(e) { mutableStateOf(e?.budget?.takeIf { it > 0 }?.toString() ?: "") }
+    var deadline by remember(e) { mutableStateOf(e?.deadline ?: "") }
+    var files by remember(e) { mutableStateOf(e?.files ?: emptyList()) }
+    var newUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { newUris = newUris + it }
+
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        BackBar(if (e == null) "Pasang proyek" else "Ubah proyek", nav)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(title, { title = it.take(120) }, label = { Text("Judul pekerjaan") }, placeholder = { Text("Contoh: Wiring diagram panel LVMDP gedung 4 lantai") }, modifier = Modifier.fillMaxWidth())
+            Text("Bidang", style = MaterialTheme.typography.labelLarge)
+            SinglePick(Catalog.categories, cat) { cat = it; disc = ""; type = "" }
+            Dropdown("Disiplin", disc, Catalog.disciplines[cat].orEmpty()) { disc = it }
+            Dropdown("Jenis pekerjaan", type, Catalog.jobTypes[cat].orEmpty()) { type = it }
+            OutlinedTextField(scope_, { scope_ = it.take(4000) }, label = { Text("Lingkup pekerjaan") }, supportingText = { Text("Jumlah gambar, standar, format file, data yang sudah tersedia") }, modifier = Modifier.fillMaxWidth().height(160.dp))
+            OutlinedTextField(budget, { budget = it.filter(Char::isDigit).take(11) }, label = { Text("Budget (Rp)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+            OutlinedButton(onClick = { pickDate(ctx, deadline) { deadline = it } }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (deadline.isBlank()) "Pilih deadline" else "Deadline: ${tanggal(deadline)}")
+            }
+            Text("File referensi", style = MaterialTheme.typography.labelLarge)
+            files.forEach { f ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(f.name, modifier = Modifier.weight(1f), maxLines = 1)
+                    TextButton(onClick = { files = files - f }) { Text("Hapus") }
+                }
+            }
+            newUris.forEach { u -> Text("Baru: ${u.lastPathSegment ?: "file"}", style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+            OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Tambah file (denah, gambar arsitek, data beban)") }
+            Button(
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                onClick = {
+                    val b = budget.toLongOrNull() ?: 0
+                    if (title.isBlank() || scope_.isBlank() || disc.isBlank() || type.isBlank() || b <= 0 || deadline.isBlank()) {
+                        toast(ctx, "Lengkapi judul, disiplin, jenis pekerjaan, lingkup, budget, dan deadline."); return@Button
+                    }
+                    busy = true
+                    scope.launch {
+                        try {
+                            val uploaded = newUris.map { Repo.upload(ctx, it, "files") }
+                            val all = files + uploaded
+                            if (e == null) {
+                                val id = Repo.newProjectId()
+                                Repo.createProject(id, Project(ownerName = me.shownName(), title = title.trim(), category = cat, discipline = disc, jobType = type, scope = scope_.trim(), budget = b, deadline = deadline, files = all))
+                                toast(ctx, "Proyek dipasang")
+                                nav.popBackStack(); nav.navigate(Routes.project(id))
+                            } else {
+                                Repo.updateProject(e.id, mapOf("title" to title.trim(), "category" to cat, "discipline" to disc, "jobType" to type, "scope" to scope_.trim(), "budget" to b, "deadline" to deadline, "files" to all))
+                                toast(ctx, "Proyek diperbarui"); nav.popBackStack()
+                            }
+                        } catch (ex: Exception) { toast(ctx, errText(ex)) }
+                        busy = false
+                    }
+                },
+            ) { Text(if (busy) "Menyimpan…" else if (e == null) "Pasang proyek" else "Simpan") }
+            Spacer(Modifier.height(30.dp))
+        }
+    }
+}
+
+@Composable
+fun MyWork(me: UserProfile, nav: NavHostController) {
+    val pemberi = me.role == ROLE_PEMBERI
+    val mine by remember { if (pemberi) Repo.myProjects() else Repo.assignedProjects() }.collectAsState(initial = null)
+    val offers by remember { if (pemberi) flowOf(emptyList()) else Repo.myOffers() }.collectAsState(initial = emptyList())
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text(if (pemberi) "Proyek Anda" else "Pekerjaan Anda", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        }
+        val list = mine
+        if (list == null) item { Empty("Memuat…") }
+        else {
+            val active = list.filter { it.status !in listOf("selesai", "dibatalkan") }
+            val done = list.filter { it.status in listOf("selesai", "dibatalkan") }
+            if (active.isEmpty() && done.isEmpty() && offers.isEmpty()) item { Empty(if (pemberi) "Anda belum memasang proyek." else "Belum ada pekerjaan. Kirim penawaran dari tab Cari proyek.") }
+            if (active.isNotEmpty()) item { Text("Berjalan", style = MaterialTheme.typography.titleMedium) }
+            items(active, key = { "a" + it.id }) { p -> ProjectCard(p) { nav.navigate(Routes.project(p.id)) } }
+            if (!pemberi) {
+                val pending = offers.filter { it.status == "menunggu" }
+                if (pending.isNotEmpty()) item { Text("Penawaran terkirim", style = MaterialTheme.typography.titleMedium) }
+                items(pending, key = { "o" + it.projectId }) { o ->
+                    Card(onClick = { nav.navigate(Routes.project(o.projectId)) }, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(o.projectTitle, fontWeight = FontWeight.SemiBold)
+                            Text("${rupiah(o.price)} · ${o.days} hari · ${Catalog.offerLabel[o.status]}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            if (done.isNotEmpty()) item { Text("Selesai", style = MaterialTheme.typography.titleMedium) }
+            items(done, key = { "d" + it.id }) { p -> ProjectCard(p) { nav.navigate(Routes.project(p.id)) } }
+        }
+    }
+}
