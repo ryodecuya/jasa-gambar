@@ -153,6 +153,7 @@ fun Welcome(role: String, onRole: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    var emailLogin by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()),
     ) {
@@ -209,8 +210,52 @@ fun Welcome(role: String, onRole: (String) -> Unit) {
                 Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                 Text("Tanpa kata sandi. Akun dibuat dari akun Google Anda.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            androidx.compose.material3.TextButton(onClick = { emailLogin = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("Masuk dengan email (akun peninjau)", style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
+    if (emailLogin) EmailLoginDialog { emailLogin = false }
+}
+
+/** Login email + sandi untuk akun uji (peninjau Google Play). Akun dibuat manual di Firebase Console. */
+@Composable
+private fun EmailLoginDialog(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var email by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("Masuk dengan email") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Khusus akun yang dibuat oleh tim JasaGambar, misalnya untuk peninjau aplikasi.", style = MaterialTheme.typography.bodySmall)
+                androidx.compose.material3.OutlinedTextField(email, { email = it.trim() }, label = { Text("Email") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email))
+                androidx.compose.material3.OutlinedTextField(pass, { pass = it }, label = { Text("Sandi") }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password))
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = !busy && email.isNotBlank() && pass.isNotBlank(), onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        FirebaseAuth.getInstance().signInWithEmailAndPassword(email, pass).await()
+                        onClose()
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        toast(ctx, "Email atau sandi salah.")
+                        busy = false
+                    }
+                }
+            }) { Text(if (busy) "Masuk…" else "Masuk") }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose, enabled = !busy) { Text("Batal") } },
+    )
 }
 
 @Composable
