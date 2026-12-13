@@ -194,6 +194,11 @@ object Repo {
         call("openDispute", mapOf("projectId" to projectId, "reason" to reason))
     }
 
+    /** Menghapus akun beserta datanya (lihat deleteAccount di functions/index.js). */
+    suspend fun deleteAccount() {
+        call("deleteAccount", emptyMap())
+    }
+
     suspend fun resolveDispute(projectId: String, workerPercent: Int, note: String) {
         call("resolveDispute", mapOf("projectId" to projectId, "workerPercent" to workerPercent, "note" to note))
     }

@@ -196,6 +196,7 @@ fun Account(me: UserProfile, nav: NavHostController) {
     val scope = rememberCoroutineScope()
     val priv by remember { Repo.privateInfo(Repo.uid) }.collectAsState(initial = null)
     var addPf by remember { mutableStateOf(false) }
+    var askDelete by remember { mutableStateOf(false) }
     val pekerja = me.role == ROLE_PEKERJA
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -252,10 +253,14 @@ fun Account(me: UserProfile, nav: NavHostController) {
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
         ) { Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Keluar") }
+        TextButton(onClick = { askDelete = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Hapus akun", color = MaterialTheme.colorScheme.error)
+        }
         Spacer(Modifier.height(30.dp))
     }
 
     if (addPf) AddPortfolioDialog(me) { addPf = false }
+    if (askDelete) DeleteAccountDialog { askDelete = false }
 }
 
 @Composable
@@ -314,6 +319,47 @@ private fun AddPortfolioDialog(me: UserProfile, onClose: () -> Unit) {
                     busy = false
                 }
             }) { Text("Simpan") }
+        },
+        dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Batal") } },
+    )
+}
+
+@Composable
+private fun DeleteAccountDialog(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var sure by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("Hapus akun?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Profil, foto, portofolio, data rekening, penawaran yang belum dipilih, proyek yang belum dibayar, dan semua chat Anda akan dihapus permanen.")
+                Text("Catatan transaksi yang sudah dibayar tetap disimpan untuk keperluan hukum, tanpa nama dan foto Anda.", style = MaterialTheme.typography.bodySmall)
+                Text("Akun tidak bisa dihapus bila masih ada proyek berjalan, saldo, atau penarikan yang diproses.", style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = sure, onCheckedChange = { sure = it }, enabled = !busy)
+                    Text("Saya mengerti, data tidak bisa dikembalikan.")
+                }
+                if (busy) Text("Menghapus…")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = sure && !busy, onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        Repo.deleteAccount()
+                        toast(ctx, "Akun Anda sudah dihapus.")
+                        signOut(ctx)
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        toast(ctx, errText(e))
+                        busy = false
+                    }
+                }
+            }) { Text("Hapus permanen", color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Batal") } },
     )

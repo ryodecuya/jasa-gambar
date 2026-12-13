@@ -573,3 +573,73 @@ exports.markWithdrawalPaid = onCall(async (req) => {
 exports.countOffer = onDocumentCreated("projects/{pid}/offers/{fid}", async (event) => {
   await db.doc(`projects/${event.params.pid}`).update({ offerCount: FieldValue.increment(1) });
 });
+
+// ---------------------------------------------------------------------------
+// Hapus akun (wajib Google Play): dipanggil dari tombol "Hapus akun" di aplikasi.
+// Ditolak bila masih ada proyek berjalan, saldo, atau penarikan yang belum selesai,
+// supaya tidak ada dana yang hilang. Catatan transaksi (proyek selesai, saldo, penarikan)
+// tetap disimpan untuk kewajiban hukum, tetapi nama dan foto di dalamnya dianonimkan.
+// ---------------------------------------------------------------------------
+const ACTIVE_STATUSES = ["menunggu_pembayaran", "dikerjakan", "review", "revisi", "sengketa"];
+const PENDING_WITHDRAWALS = ["menunggu", "diproses", "perlu_dicek"];
+const DELETED_NAME = "Pengguna dihapus";
+
+exports.deleteAccount = onCall({ timeoutSeconds: 300 }, async (req) => {
+  const uid = req.auth && req.auth.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Masuk dulu.");
+
+  const [owned, worked, wallet, withdrawals] = await Promise.all([
+    db.collection("projects").where("ownerId", "==", uid).get(),
+    db.collection("projects").where("freelancerId", "==", uid).get(),
+    db.doc(`wallets/${uid}`).get(),
+    db.collection("withdrawals").where("freelancerId", "==", uid).get(),
+  ]);
+  if ([...owned.docs, ...worked.docs].some((d) => ACTIVE_STATUSES.includes(d.get("status")))) {
+    throw new HttpsError("failed-precondition", "Masih ada proyek yang berjalan. Selesaikan atau batalkan dulu sebelum menghapus akun.");
+  }
+  if ((wallet.get("balance") || 0) > 0) {
+    throw new HttpsError("failed-precondition", "Saldo Anda masih ada. Tarik saldo dulu sebelum menghapus akun.");
+  }
+  if (withdrawals.docs.some((d) => PENDING_WITHDRAWALS.includes(d.get("status")))) {
+    throw new HttpsError("failed-precondition", "Masih ada penarikan saldo yang diproses. Tunggu sampai selesai.");
+  }
+
+  const writer = db.bulkWriter();
+  // Proyek milik pengguna: yang belum pernah dibayar dihapus, yang sudah ada transaksinya dianonimkan.
+  for (const d of owned.docs) {
+    const paid = d.get("escrow.status") && d.get("escrow.status") !== "belum" && d.get("escrow.status") !== "menunggu_bayar";
+    if (paid) writer.update(d.ref, { ownerName: DELETED_NAME, ownerPhoto: "", ownerDeleted: true });
+    else await db.recursiveDelete(d.ref, writer);
+  }
+  for (const d of worked.docs) writer.update(d.ref, { freelancerName: DELETED_NAME, freelancerPhoto: "", freelancerDeleted: true });
+
+  // Penawaran pengguna di proyek lain: yang masih terbuka dihapus, sisanya dianonimkan.
+  const offers = await db.collectionGroup("offers").where("freelancerId", "==", uid).get();
+  for (const o of offers.docs) {
+    if (o.get("status") === "menunggu" || o.get("status") === "ditolak" || o.get("status") === "kedaluwarsa") {
+      writer.delete(o.ref);
+      const pid = o.ref.parent.parent;
+      const still = await pid.get();
+      if (still.exists && still.get("status") === "terbuka") writer.update(pid, { offerCount: FieldValue.increment(-1) });
+    } else {
+      writer.update(o.ref, { freelancerName: DELETED_NAME, freelancerPhoto: "", note: "" });
+    }
+  }
+
+  // Percakapan yang melibatkan pengguna.
+  const chats = await db.collection("chats").where("members", "array-contains", uid).get();
+  for (const c of chats.docs) await db.recursiveDelete(c.ref, writer);
+
+  writer.delete(db.doc(`users/${uid}`));
+  writer.delete(db.doc(`private/${uid}`));
+  await writer.close();
+
+  // File: foto profil, portofolio, dan unggahan lain di users/{uid}/.
+  await admin.storage().bucket().deleteFiles({ prefix: `users/${uid}/` }).catch((e) => logger.warn("hapus file gagal", uid, e.message));
+
+  await admin.auth().deleteUser(uid).catch((e) => {
+    if (e.code !== "auth/user-not-found") throw e;
+  });
+  logger.info("akun dihapus", uid);
+  return { ok: true };
+});
