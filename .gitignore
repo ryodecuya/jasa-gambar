@@ -18,3 +18,4 @@ functions/.env.*
 firebase-debug.log
 .DS_Store
 tests/node_modules/
+*-debug.log
