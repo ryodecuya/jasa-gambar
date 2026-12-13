@@ -2,6 +2,19 @@ package com.jasagambar.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +30,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -148,18 +160,31 @@ fun Account(me: UserProfile, nav: NavHostController) {
     var addPf by remember { mutableStateOf(false) }
     val pekerja = me.role == ROLE_PEKERJA
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Avatar(me.shownName(), 60)
-            Column {
-                Text(me.shownName(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text((if (pekerja) "Pekerja" else "Pemberi kerja") + if (me.city.isNotBlank()) " · ${me.city}" else "")
-                Text(priv?.email ?: Repo.auth.currentUser?.email ?: "", style = MaterialTheme.typography.bodySmall)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(heroBrush).blueprintGrid()
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.25f)).padding(3.dp)) { Avatar(me.shownName(), 64) }
+                    Column(Modifier.weight(1f)) {
+                        Text(me.shownName(), style = MaterialTheme.typography.titleLarge, color = Color.White)
+                        Text((if (pekerja) "Pekerja" else "Pemberi kerja") + if (me.city.isNotBlank()) " · ${me.city}" else "", color = Color.White.copy(alpha = 0.85f))
+                        Text(priv?.email ?: Repo.auth.currentUser?.email ?: "", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { nav.navigate(Routes.EDIT_PROFILE) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Blue),
+                    ) { Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Ubah profil") }
+                    if (pekerja) OutlinedButton(
+                        onClick = { nav.navigate(Routes.talent(me.id)) },
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    ) { Text("Profil publik") }
+                }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { nav.navigate(Routes.EDIT_PROFILE) }) { Text("Ubah profil") }
-            if (pekerja) OutlinedButton(onClick = { nav.navigate(Routes.talent(me.id)) }) { Text("Lihat profil publik") }
         }
         if (pekerja) {
             WalletSection(priv ?: PrivateInfo())
@@ -175,8 +200,12 @@ fun Account(me: UserProfile, nav: NavHostController) {
                 if (me.bio.isNotBlank()) Text(me.bio)
             }
         }
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
-        OutlinedButton(onClick = { scope.launch { signOut(ctx) } }) { Text("Keluar") }
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { scope.launch { signOut(ctx) } }, modifier = Modifier.fillMaxWidth().height(50.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+        ) { Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Keluar") }
         Spacer(Modifier.height(30.dp))
     }
 
@@ -189,10 +218,10 @@ fun Portfolio(items: List<PortfolioItem>, onDelete: ((PortfolioItem) -> Unit)? =
     if (items.isEmpty()) { Text("Belum ada contoh gambar.", style = MaterialTheme.typography.bodySmall); return }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.forEach { item ->
-            Card(onClick = { openUrl(ctx, item.url) }, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppCard(onClick = { openUrl(ctx, item.url) }, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (item.type.startsWith("image/")) {
-                        AsyncImage(model = item.url, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.size(84.dp))
+                        AsyncImage(model = item.url, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.size(84.dp).clip(RoundedCornerShape(14.dp)))
                     } else {
                         Tag(item.name.substringAfterLast('.', "FILE").uppercase())
                     }

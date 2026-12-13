@@ -1,5 +1,17 @@
 package com.jasagambar.app.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,16 +60,29 @@ fun WalletSection(priv: PrivateInfo) {
     val hasBank = priv.bankCode.isNotBlank() && priv.bankAccount.isNotBlank()
 
     Section("Saldo") {
-        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Saldo bisa ditarik", style = MaterialTheme.typography.labelLarge)
-                Text(rupiah(wallet?.balance ?: 0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                Text("Total pendapatan ${rupiah(wallet?.totalEarned ?: 0)}", style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    Button(enabled = (wallet?.balance ?: 0) > 0, onClick = {
-                        if (!hasBank) { toast(ctx, "Atur rekening pencairan dulu."); bankDlg = true } else withdrawDlg = true
-                    }) { Text("Tarik saldo") }
-                    OutlinedButton(onClick = { bankDlg = true }) { Text(if (hasBank) "Ubah rekening" else "Atur rekening") }
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF064E4E), Teal, Color(0xFF34C3B5))))
+                .blueprintGrid()
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.AccountBalanceWallet, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Text("Saldo bisa ditarik", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f))
+                }
+                Text(rupiah(wallet?.balance ?: 0), style = MaterialTheme.typography.headlineLarge, color = Color.White)
+                Text("Total pendapatan ${rupiah(wallet?.totalEarned ?: 0)}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+                    Button(
+                        enabled = (wallet?.balance ?: 0) > 0,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF064E4E), disabledContainerColor = Color.White.copy(alpha = 0.35f), disabledContentColor = Color.White),
+                        onClick = { if (!hasBank) { toast(ctx, "Atur rekening pencairan dulu."); bankDlg = true } else withdrawDlg = true },
+                    ) { Text("Tarik saldo") }
+                    OutlinedButton(
+                        onClick = { bankDlg = true },
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    ) { Text(if (hasBank) "Ubah rekening" else "Atur rekening") }
                 }
             }
         }
@@ -71,7 +96,8 @@ fun WalletSection(priv: PrivateInfo) {
     if (withdrawals.isNotEmpty()) {
         Section("Riwayat penarikan") {
             withdrawals.forEach { w ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconTile(Icons.Rounded.AccountBalance, Teal, 40)
                     Column(Modifier.weight(1f)) {
                         Text("${rupiah(w.amount)} ke ${w.bankName}", fontWeight = FontWeight.SemiBold)
                         Text("${Catalog.withdrawalLabel[w.status] ?: w.status} · ${waktu(w.createdAt)}", style = MaterialTheme.typography.bodySmall)

@@ -21,10 +21,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Architecture
+import androidx.compose.material.icons.rounded.Business
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -71,50 +81,91 @@ fun ProjectList(me: UserProfile, nav: NavHostController) {
         (cat.isBlank() || it.category == cat) &&
             (q.isBlank() || (it.title + " " + it.scope + " " + it.jobType).contains(q, ignoreCase = true))
     }
+    val pemberi = me.role == ROLE_PEMBERI
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 16.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Text("Proyek gambar terbuka", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Text("${all.orEmpty().size} proyek sedang mencari pekerja", style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(q, { q = it }, placeholder = { Text("Cari judul atau lingkup") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
-                CategoryChips(cat) { cat = it }
+                HeroHeader(
+                    eyebrow = "Halo, ${me.shownName().substringBefore(' ')}",
+                    title = if (pemberi) "Temukan pekerja untuk proyek Anda" else "Proyek gambar terbuka",
+                    subtitle = "${all.orEmpty().size} proyek sedang mencari pekerja",
+                ) {
+                    Spacer(Modifier.height(10.dp))
+                    SearchBox(q, { q = it }, "Cari judul atau lingkup")
+                }
             }
+            item { CategoryChips(cat, Modifier.padding(horizontal = 16.dp)) { cat = it } }
             when {
-                all == null -> item { Empty("Memuat…") }
-                list.isEmpty() -> item { Empty(if (all!!.isEmpty()) "Belum ada proyek terbuka." else "Tidak ada proyek yang cocok.") }
-                else -> items(list, key = { it.id }) { p -> ProjectCard(p) { nav.navigate(Routes.project(p.id)) } }
+                all == null -> item { Empty("Memuat proyek…", Icons.Rounded.HourglassTop) }
+                list.isEmpty() -> item {
+                    Empty(
+                        if (all!!.isEmpty()) (if (pemberi) "Belum ada proyek terbuka. Pasang proyek pertama Anda." else "Belum ada proyek terbuka. Cek lagi nanti.") else "Tidak ada proyek yang cocok.",
+                        Icons.Rounded.Architecture,
+                    )
+                }
+                else -> items(list, key = { it.id }) { p -> Box(Modifier.padding(horizontal = 16.dp)) { ProjectCard(p) { nav.navigate(Routes.project(p.id)) } } }
             }
         }
-        if (me.role == ROLE_PEMBERI) {
+        if (pemberi) {
             ExtendedFloatingActionButton(
                 onClick = { nav.navigate(Routes.post()) },
-                icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Pasang proyek") },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Pasang proyek") },
+                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp),
             )
         }
     }
 }
 
 @Composable
-fun CategoryChips(selected: String, onChange: (String) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-        item { FilterChip(selected = selected.isBlank(), onClick = { onChange("") }, label = { Text("Semua") }) }
-        items(Catalog.categories) { c -> FilterChip(selected = selected == c, onClick = { onChange(c) }, label = { Text(c) }) }
+fun CategoryChips(selected: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.padding(top = 4.dp)) {
+        item { CatChip("Semua", Icons.Rounded.GridView, MaterialTheme.colorScheme.primary, selected.isBlank()) { onChange("") } }
+        items(Catalog.categories) { c -> CatChip(c, categoryIcon(c), categoryColor(c), selected == c) { onChange(c) } }
+    }
+}
+
+@Composable
+private fun CatChip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: androidx.compose.ui.graphics.Color, on: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(50),
+        color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        border = if (on) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = if (on) 4.dp else 0.dp,
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.onPrimary else color, modifier = Modifier.size(18.dp))
+            Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 
 @Composable
 fun ProjectCard(p: Project, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Spacer(Modifier.padding(4.dp))
+    AppCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconTile(categoryIcon(p.category), categoryColor(p.category), 46)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(p.title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                    Text(listOf(p.category, p.discipline, p.jobType).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
                 StatusBadge(p.status)
             }
-            Tags(listOfNotNull(p.category, p.discipline.ifBlank { null }, p.jobType.ifBlank { null }))
-            Text("Budget ${rupiah(p.budget)}  ·  Deadline ${tanggal(p.deadline)}", style = MaterialTheme.typography.bodyMedium)
-            Text("${p.ownerName}  ·  ${p.offerCount} penawaran", style = MaterialTheme.typography.bodySmall)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Budget", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(rupiah(p.budget), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Meta(Icons.Rounded.CalendarMonth, tanggal(p.deadline))
+                    Meta(Icons.Rounded.Groups, "${p.offerCount} penawaran")
+                }
+            }
+            Meta(Icons.Rounded.Business, p.ownerName.ifBlank { "Pemberi kerja" })
         }
     }
 }
@@ -153,16 +204,19 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         BackBar("Detail proyek", nav)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-            Tags(listOfNotNull(project.category, project.discipline.ifBlank { null }, project.jobType.ifBlank { null }))
-            Text(project.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconTile(categoryIcon(project.category), categoryColor(project.category), 52)
+                Tags(listOfNotNull(project.category, project.discipline.ifBlank { null }, project.jobType.ifBlank { null }))
+            }
+            Text(project.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 StatusBadge(project.status)
                 Text(project.ownerName, style = MaterialTheme.typography.bodySmall)
             }
             Steps(project.status)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                InfoBox("Budget", rupiah(project.budget), Modifier.weight(1f))
-                InfoBox("Deadline", tanggal(project.deadline), Modifier.weight(1f))
+                InfoBox("Budget", rupiah(project.budget), Modifier.weight(1f), Icons.Rounded.Payments)
+                InfoBox("Deadline", tanggal(project.deadline), Modifier.weight(1f), Icons.Rounded.CalendarMonth)
             }
             Section("Lingkup pekerjaan") { Text(project.scope) }
             Section("File referensi") {
@@ -171,7 +225,7 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
 
             if (project.freelancerId.isNotBlank()) {
                 Section("Kesepakatan dan rekber") {
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f), shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Harga ${rupiah(project.agreedPrice)} · ${project.agreedDays} hari · revisi ke-${project.revisions}")
                             Text("Status dana: ${Catalog.escrowLabel[project.escrow.status] ?: project.escrow.status}", fontWeight = FontWeight.SemiBold)
@@ -279,7 +333,7 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
 
 @Composable
 private fun OfferRow(o: Offer, cheapest: Boolean, fastest: Boolean, canChoose: Boolean, onProfile: () -> Unit, onChat: () -> Unit, onChoose: () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.clickable(onClick = onProfile)) {
                 Avatar(o.freelancerName, 36)
@@ -451,29 +505,29 @@ fun MyWork(me: UserProfile, nav: NavHostController) {
     val offers by remember { if (pemberi) flowOf(emptyList()) else Repo.myOffers() }.collectAsState(initial = emptyList())
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text(if (pemberi) "Proyek Anda" else "Pekerjaan Anda", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            ScreenTitle(if (pemberi) "Proyek Anda" else "Pekerjaan Anda", if (pemberi) "Pantau penawaran, pembayaran, dan hasil gambar" else "Pekerjaan berjalan dan penawaran yang Anda kirim")
         }
         val list = mine
-        if (list == null) item { Empty("Memuat…") }
+        if (list == null) item { Empty("Memuat…", Icons.Rounded.HourglassTop) }
         else {
             val active = list.filter { it.status !in listOf("selesai", "dibatalkan") }
             val done = list.filter { it.status in listOf("selesai", "dibatalkan") }
-            if (active.isEmpty() && done.isEmpty() && offers.isEmpty()) item { Empty(if (pemberi) "Anda belum memasang proyek." else "Belum ada pekerjaan. Kirim penawaran dari tab Cari proyek.") }
-            if (active.isNotEmpty()) item { Text("Berjalan", style = MaterialTheme.typography.titleMedium) }
+            if (active.isEmpty() && done.isEmpty() && offers.isEmpty()) item { Empty(if (pemberi) "Anda belum memasang proyek." else "Belum ada pekerjaan. Kirim penawaran dari tab Cari.", Icons.Rounded.Work) }
+            if (active.isNotEmpty()) item { Text("Berjalan", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp)) }
             items(active, key = { "a" + it.id }) { p -> ProjectCard(p) { nav.navigate(Routes.project(p.id)) } }
             if (!pemberi) {
                 val pending = offers.filter { it.status == "menunggu" }
-                if (pending.isNotEmpty()) item { Text("Penawaran terkirim", style = MaterialTheme.typography.titleMedium) }
+                if (pending.isNotEmpty()) item { Text("Penawaran terkirim", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp)) }
                 items(pending, key = { "o" + it.projectId }) { o ->
-                    Card(onClick = { nav.navigate(Routes.project(o.projectId)) }, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp)) {
+                    AppCard(onClick = { nav.navigate(Routes.project(o.projectId)) }, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
                             Text(o.projectTitle, fontWeight = FontWeight.SemiBold)
                             Text("${rupiah(o.price)} · ${o.days} hari · ${Catalog.offerLabel[o.status]}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
-            if (done.isNotEmpty()) item { Text("Selesai", style = MaterialTheme.typography.titleMedium) }
+            if (done.isNotEmpty()) item { Text("Selesai", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp)) }
             items(done, key = { "d" + it.id }) { p -> ProjectCard(p) { nav.navigate(Routes.project(p.id)) } }
         }
     }

@@ -4,6 +4,12 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,9 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,22 +59,22 @@ import kotlinx.coroutines.launch
 fun ChatList(me: UserProfile, nav: NavHostController) {
     val chats by remember { Repo.chats() }.collectAsState(initial = null)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("Pesan", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) }
+        item { ScreenTitle("Pesan", "Diskusi dengan pemberi kerja dan pekerja") }
         val list = chats?.filter { it.lastAt > 0 }
         when {
-            list == null -> item { Empty("Memuat…") }
-            list.isEmpty() -> item { Empty("Belum ada percakapan. Mulai dari halaman proyek atau profil pekerja.") }
+            list == null -> item { Empty("Memuat…", Icons.Rounded.HourglassTop) }
+            list.isEmpty() -> item { Empty("Belum ada percakapan. Mulai dari halaman proyek atau profil pekerja.", Icons.Rounded.Forum) }
             else -> items(list, key = { it.id }) { c ->
                 val other = c.members.firstOrNull { it != Repo.uid } ?: ""
                 val name = c.names[other] ?: "Pengguna"
-                Card(onClick = { nav.navigate(Routes.chat(other)) }, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Avatar(name, 40)
+                AppCard(onClick = { nav.navigate(Routes.chat(other)) }, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Avatar(name, 48)
                         Column(Modifier.weight(1f)) {
-                            Text(name, fontWeight = FontWeight.SemiBold)
-                            Text(c.lastText, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                            Text(name, style = MaterialTheme.typography.titleSmall)
+                            Text(c.lastText, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(waktu(c.lastAt), style = MaterialTheme.typography.labelSmall)
+                        Text(waktu(c.lastAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -119,13 +122,19 @@ fun ChatScreen(other: String, me: UserProfile, nav: NavHostController) {
             if (otherProfile?.role == "pekerja") TextButton(onClick = { nav.navigate(Routes.talent(other)) }) { Text("Profil") }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (messages.isEmpty()) item { Empty("Mulai percakapan. Anda bisa mengirim gambar atau PDF.") }
+            if (messages.isEmpty()) item { Empty("Mulai percakapan. Anda bisa mengirim gambar atau PDF.", Icons.Rounded.Forum) }
             items(messages, key = { it.id }) { m -> Bubble(m, nav) }
         }
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom) {
-            IconButton(enabled = !sending && ready, onClick = { picker.launch(arrayOf("image/*", "application/pdf", "*/*")) }) { Icon(Icons.Filled.Add, "Lampirkan file") }
-            OutlinedTextField(text, { text = it.take(3000) }, placeholder = { Text("Tulis pesan") }, modifier = Modifier.weight(1f), maxLines = 4)
-            IconButton(enabled = !sending && ready, onClick = { send(null) }) { Icon(Icons.AutoMirrored.Filled.Send, "Kirim") }
+        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                IconButton(enabled = !sending && ready, onClick = { picker.launch(arrayOf("image/*", "application/pdf", "*/*")) }) { Icon(Icons.Rounded.AttachFile, "Lampirkan file") }
+                OutlinedTextField(
+                    text, { text = it.take(3000) }, placeholder = { Text("Tulis pesan") }, modifier = Modifier.weight(1f), maxLines = 4,
+                    shape = RoundedCornerShape(24.dp),
+                    colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant, unfocusedContainerColor = MaterialTheme.colorScheme.background, focusedContainerColor = MaterialTheme.colorScheme.background),
+                )
+                FilledIconButton(enabled = !sending && ready, onClick = { send(null) }) { Icon(Icons.AutoMirrored.Rounded.Send, "Kirim") }
+            }
         }
     }
 }
@@ -136,11 +145,13 @@ private fun Bubble(m: Message, nav: NavHostController) {
     val mine = m.from == Repo.uid
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Surface(
-            color = if (mine) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(12.dp),
+            color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+            contentColor = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 4.dp, bottomEnd = if (mine) 4.dp else 18.dp),
+            shadowElevation = if (mine) 0.dp else 1.dp,
             modifier = Modifier.widthIn(max = 300.dp),
         ) {
-            Column(Modifier.padding(10.dp)) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 if (m.text.isNotBlank()) Text(m.text)
                 m.file?.takeIf { it.url.isNotBlank() }?.let { f ->
                     if (f.type.startsWith("image/")) {
@@ -149,7 +160,7 @@ private fun Bubble(m: Message, nav: NavHostController) {
                     TextButton(onClick = { openUrl(ctx, f.url) }) { Text(f.name.ifBlank { "Buka file" }) }
                 }
                 if (m.projectId.isNotBlank()) TextButton(onClick = { nav.navigate(Routes.project(m.projectId)) }) { Text("Lihat proyek") }
-                Text(waktu(m.at), style = MaterialTheme.typography.labelSmall)
+                Text(waktu(m.at), style = MaterialTheme.typography.labelSmall, color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.7f))
             }
         }
     }

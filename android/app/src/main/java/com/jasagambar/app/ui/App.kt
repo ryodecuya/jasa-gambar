@@ -2,6 +2,39 @@ package com.jasagambar.app.ui
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Architecture
+import androidx.compose.material.icons.rounded.Business
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Engineering
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PersonSearch
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.jasagambar.app.data.Catalog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -9,18 +42,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -121,45 +146,93 @@ fun Welcome(role: String, onRole: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()),
     ) {
-        Spacer(Modifier.height(24.dp))
-        Text(ctx.getString(R.string.app_name), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-        Text("Gambar MEP, arsitektur, dan struktur dikerjakan oleh orang yang tepat", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-        Text("Masuk sebagai apa?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-        RoleCard("Pekerja", "Drafter atau engineer yang mencari proyek gambar, mengirim penawaran, dan menampilkan portofolio.", role == ROLE_PEKERJA) { onRole(ROLE_PEKERJA) }
-        RoleCard("Pemberi kerja", "Kontraktor, konsultan, atau perusahaan yang memasang proyek gambar dan memilih pekerja.", role == ROLE_PEMBERI) { onRole(ROLE_PEMBERI) }
-        Button(
-            enabled = role.isNotBlank() && !busy,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            onClick = {
-                busy = true
-                scope.launch {
-                    try { signInWithGoogle(ctx) }
-                    catch (ce: GetCredentialCancellationException) { /* dibatalkan pengguna */ }
-                    catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, "Gagal masuk: ${errText(e)}") }
-                    busy = false
+        Box(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
+                .background(heroBrush)
+                .blueprintGrid()
+        ) {
+            Column(Modifier.statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Architecture, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    }
+                    Text(ctx.getString(R.string.app_name), color = Color.White, style = MaterialTheme.typography.titleLarge)
                 }
-            },
-        ) { Text(if (busy) "Menghubungkan…" else "Masuk dengan Google") }
-        Text("Akun dibuat otomatis memakai akun Google Anda, tanpa kata sandi.", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                Text("Gambar teknik dikerjakan oleh orang yang tepat", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                Text("Hubungkan kontraktor dengan drafter dan engineer MEP, arsitektur, dan struktur. Dana aman di rekber sampai hasil diterima.",
+                    color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Catalog.categories.forEach { c -> HeroChip(c, categoryIcon(c)) }
+                }
+            }
+        }
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Masuk sebagai apa?", style = MaterialTheme.typography.titleLarge)
+            RoleCard(Icons.Rounded.Engineering, "Pekerja", "Drafter atau engineer yang mencari proyek, mengirim penawaran, dan menampilkan portofolio.", role == ROLE_PEKERJA) { onRole(ROLE_PEKERJA) }
+            RoleCard(Icons.Rounded.Business, "Pemberi kerja", "Kontraktor, konsultan, atau perusahaan yang memasang proyek dan memilih pekerja.", role == ROLE_PEMBERI) { onRole(ROLE_PEMBERI) }
+            Spacer(Modifier.height(4.dp))
+            Button(
+                enabled = role.isNotBlank() && !busy,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(18.dp),
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        try { signInWithGoogle(ctx) }
+                        catch (ce: GetCredentialCancellationException) { /* dibatalkan pengguna */ }
+                        catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, "Gagal masuk: ${errText(e)}") }
+                        busy = false
+                    }
+                },
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                else Icon(Icons.AutoMirrored.Rounded.Login, null)
+                Spacer(Modifier.width(10.dp))
+                Text(if (busy) "Menghubungkan…" else if (role.isBlank()) "Pilih peran dulu" else "Masuk dengan Google", style = MaterialTheme.typography.titleMedium)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                Text("Tanpa kata sandi. Akun dibuat dari akun Google Anda.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
 @Composable
-private fun RoleCard(title: String, desc: String, selected: Boolean, onClick: () -> Unit) {
-    Card(
+private fun HeroChip(text: String, icon: ImageVector) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Text(text, color = Color.White, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun RoleCard(icon: ImageVector, title: String, desc: String, selected: Boolean, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    OutlinedCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant
-        ),
-        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else null,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surface),
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) primary else MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(desc, style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            IconTile(icon, primary, 48)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(
+                if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
+                tint = if (selected) primary else MaterialTheme.colorScheme.outline,
+            )
         }
     }
 }
@@ -195,20 +268,31 @@ fun MainTabs(me: UserProfile, nav: NavHostController) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val pemberi = me.role == ROLE_PEMBERI
     val tabs = listOf(
-        Triple(if (pemberi) "Proyek" else "Cari proyek", Icons.Filled.Home, 0),
-        Triple("Talenta", Icons.Filled.Search, 1),
-        Triple("Pekerjaan", Icons.AutoMirrored.Filled.List, 2),
-        Triple("Pesan", Icons.Filled.Email, 3),
-        Triple("Akun", Icons.Filled.Person, 4),
+        Triple(if (pemberi) "Proyek" else "Cari", Icons.Rounded.Home, 0),
+        Triple("Talenta", Icons.Rounded.PersonSearch, 1),
+        Triple("Pekerjaan", Icons.Rounded.Work, 2),
+        Triple("Pesan", Icons.Rounded.Forum, 3),
+        Triple("Akun", Icons.Rounded.AccountCircle, 4),
     )
-    Scaffold(bottomBar = {
-        NavigationBar {
-            tabs.forEach { (label, icon, i) ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, null) }, label = { Text(label, maxLines = 1) })
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp, modifier = Modifier.shadow(16.dp)) {
+                tabs.forEach { (label, icon, i) ->
+                    NavigationBarItem(
+                        selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, null) },
+                        label = { Text(label, maxLines = 1, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        ),
+                    )
+                }
             }
-        }
-    }) { pad ->
-        Column(Modifier.padding(pad)) {
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).then(if (tab <= 1) Modifier else Modifier.statusBarsPadding())) {
             when (tab) {
                 0 -> ProjectList(me, nav)
                 1 -> TalentList(nav)
@@ -222,14 +306,14 @@ fun MainTabs(me: UserProfile, nav: NavHostController) {
 
 @Composable
 fun BackBar(title: String, nav: NavHostController) {
-    androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        androidx.compose.material3.IconButton(onClick = { nav.popBackStack() }) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
+        FilledTonalIconButton(onClick = { nav.popBackStack() }) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Kembali")
         }
-        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
     }
 }
-
