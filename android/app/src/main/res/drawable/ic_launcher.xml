@@ -1,9 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Ikon JasaGambar: jangka gambar dan penggaris di atas gradasi biru blueprint. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#2E6F8E" android:pathData="M0,0h108v108h-108z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M30,34h48v6h-48z" />
-    <path android:fillColor="#E3120B" android:pathData="M30,50h48v8h-48z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M36,58h4v18h-4zM52,58h4v18h-4zM68,58h4v18h-4z" />
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="108" android:endY="108">
+                <item android:offset="0" android:color="#FF0B1F5C" />
+                <item android:offset="0.55" android:color="#FF1F4FD8" />
+                <item android:offset="1" android:color="#FF2B7BE4" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group android:translateX="24" android:translateY="26" android:scaleX="0.6" android:scaleY="0.6">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+            android:pathData="M57,22a7,7 0,1 1,-14 0a7,7 0,1 1,14 0zM50,10V15M33,61Q50,70 67,61M18,88H82M26,88v-5M38,88v-4M50,88v-5M62,88v-4M74,88v-5" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="7" android:strokeLineCap="round"
+            android:pathData="M46,28L27,78M54,28L73,78" />
+    </group>
 </vector>
