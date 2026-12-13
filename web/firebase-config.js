@@ -13,3 +13,6 @@ export const firebaseConfig = {
 export const PLAY_STORE_URL = "";
 // Opsional: link APK langsung (misalnya dari GitHub Releases) selama belum ada di Play Store.
 export const APK_URL = "";
+
+// Email dukungan: tampil di halaman Kebijakan Privasi dan Hapus Akun. Wajib diisi sebelum rilis di Play Store.
+export const SUPPORT_EMAIL = "";
