@@ -78,7 +78,7 @@ fun WalletSection(priv: PrivateInfo) {
                     }
                     if (w.status == "diproses" || w.status == "perlu_dicek") {
                         TextButton(onClick = {
-                            scope.launch { runCatching { Repo.refreshWithdrawal(w.id) }.onFailure { toast(ctx, errText(it)) } }
+                            scope.launch { runCatching { Repo.refreshWithdrawal(w.id) }.onFailure { if (it !is kotlinx.coroutines.CancellationException) toast(ctx, errText(it)) } }
                         }) { Text("Perbarui") }
                     }
                 }
@@ -120,7 +120,7 @@ private fun WithdrawDialog(balance: Long, priv: PrivateInfo, onClose: () -> Unit
                             else -> "Penarikan tercatat dan sedang dicek."
                         })
                         onClose()
-                    } catch (e: Exception) { toast(ctx, errText(e)) }
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, errText(e)) }
                     busy = false
                 }
             }) { Text("Tarik") }
@@ -163,7 +163,7 @@ private fun BankDialog(priv: PrivateInfo, onClose: () -> Unit) {
                         Repo.savePrivate(priv.copy(bankCode = bank.code, bankName = bank.name.ifBlank { bank.code }, bankAccount = acc, bankHolder = name))
                         toast(ctx, if (checked.isNotBlank()) "Rekening terverifikasi a.n. $checked" else "Rekening tersimpan")
                         onClose()
-                    } catch (e: Exception) { toast(ctx, errText(e)) }
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, errText(e)) }
                     busy = false
                 }
             }) { Text("Simpan") }

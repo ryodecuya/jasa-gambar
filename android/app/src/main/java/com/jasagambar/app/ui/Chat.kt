@@ -90,7 +90,7 @@ fun ChatScreen(other: String, me: UserProfile, nav: NavHostController) {
         val op = otherProfile ?: return@produceState
         runCatching { Repo.ensureChat(other, me.shownName(), op.shownName()) }
             .onSuccess { value = true }
-            .onFailure { toast(ctx, errText(it)) }
+            .onFailure { if (it !is kotlinx.coroutines.CancellationException) toast(ctx, errText(it)) }
     }
     val messages by remember(ready) { if (ready) Repo.messages(chatId) else emptyFlow() }.collectAsState(initial = emptyList())
     var text by remember { mutableStateOf("") }
@@ -107,7 +107,7 @@ fun ChatScreen(other: String, me: UserProfile, nav: NavHostController) {
                 val f = file?.let { Repo.upload(ctx, it, "chat") }
                 Repo.send(other, t, f)
                 text = ""
-            } catch (e: Exception) { toast(ctx, errText(e)) }
+            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, errText(e)) }
             sending = false
         }
     }

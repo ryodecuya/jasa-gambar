@@ -138,7 +138,7 @@ fun Welcome(role: String, onRole: (String) -> Unit) {
                 scope.launch {
                     try { signInWithGoogle(ctx) }
                     catch (ce: GetCredentialCancellationException) { /* dibatalkan pengguna */ }
-                    catch (e: Exception) { toast(ctx, "Gagal masuk: ${errText(e)}") }
+                    catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, "Gagal masuk: ${errText(e)}") }
                     busy = false
                 }
             },

@@ -117,6 +117,8 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
                 busy = true
                 scope.launch {
                     try {
+                        // Data privat disimpan dulu: begitu profil tersimpan, layar ini langsung diganti.
+                        Repo.savePrivate((priv ?: PrivateInfo()).copy(email = user?.email ?: priv?.email ?: "", phone = phone.trim()))
                         Repo.saveProfile(
                             p.copy(
                                 role = role, name = name.trim(), city = city.trim(), bio = bio.trim(),
@@ -125,10 +127,9 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
                                 company = company.trim(), field = field.trim(),
                             )
                         )
-                        Repo.savePrivate((priv ?: PrivateInfo()).copy(email = user?.email ?: priv?.email ?: "", phone = phone.trim()))
                         toast(ctx, "Profil tersimpan")
                         onDone()
-                    } catch (e: Exception) { toast(ctx, "Gagal menyimpan: ${errText(e)}") }
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, "Gagal menyimpan: ${errText(e)}") }
                     busy = false
                 }
             },
@@ -165,7 +166,7 @@ fun Account(me: UserProfile, nav: NavHostController) {
             Section("Portofolio gambar") {
                 Text("Unggah contoh gambar atau PDF yang pernah Anda buat.", style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { addPf = true }) { Text("Tambah contoh gambar") }
-                Portfolio(me.portfolio, onDelete = { item -> scope.launch { runCatching { Repo.removePortfolio(item) }.onFailure { toast(ctx, errText(it)) } } })
+                Portfolio(me.portfolio, onDelete = { item -> scope.launch { runCatching { Repo.removePortfolio(item) }.onFailure { if (it !is kotlinx.coroutines.CancellationException) toast(ctx, errText(it)) } } })
             }
         } else {
             Section("Data perusahaan") {
@@ -234,7 +235,7 @@ private fun AddPortfolioDialog(me: UserProfile, onClose: () -> Unit) {
                         val f = Repo.upload(ctx, uri!!, "portfolio")
                         Repo.addPortfolio(me, PortfolioItem(f.url, f.path, f.name, f.type, title.trim(), desc.trim()))
                         onClose()
-                    } catch (e: Exception) { toast(ctx, "Gagal: ${errText(e)}") }
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, "Gagal: ${errText(e)}") }
                     busy = false
                 }
             }) { Text("Simpan") }

@@ -135,7 +135,7 @@ fun TalentDetail(id: String, me: UserProfile, nav: NavHostController) {
                             scope.launch {
                                 runCatching { Repo.send(id, "Halo, kami mengundang Anda mengirim penawaran untuk proyek \"${pr.title}\".", null, pr.id) }
                                     .onSuccess { toast(ctx, "Undangan terkirim lewat pesan") }
-                                    .onFailure { toast(ctx, errText(it)) }
+                                    .onFailure { if (it !is kotlinx.coroutines.CancellationException) toast(ctx, errText(it)) }
                             }
                         }) { Text(pr.title) }
                     }

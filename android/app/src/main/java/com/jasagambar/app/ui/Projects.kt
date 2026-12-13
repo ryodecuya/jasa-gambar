@@ -145,7 +145,7 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
     fun act(block: suspend () -> Unit) {
         busy = true
         scope.launch {
-            try { block() } catch (e: Exception) { toast(ctx, errText(e)) }
+            try { block() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, errText(e)) }
             busy = false
         }
     }
@@ -325,7 +325,7 @@ private fun OfferDialog(p: Project, me: UserProfile, existing: Offer?, onClose: 
                 busy = true
                 scope.launch {
                     try { Repo.sendOffer(p, me, pr, d, note.trim(), existing); toast(ctx, "Penawaran terkirim"); onClose() }
-                    catch (e: Exception) { toast(ctx, errText(e)) }
+                    catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, errText(e)) }
                     busy = false
                 }
             }) { Text("Kirim") }
@@ -362,7 +362,7 @@ fun UploadNoteDialog(title: String, noteLabel: String, requireNote: Boolean, onC
                         val files = uris.map { Repo.upload(ctx, it, "files") }
                         onSubmit(note.trim(), files)
                         toast(ctx, "Terkirim"); onClose()
-                    } catch (e: Exception) { toast(ctx, errText(e)) }
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, errText(e)) }
                     busy = false
                 }
             }) { Text("Kirim") }
