@@ -58,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +96,27 @@ private const val PREF = "jasagambar"
 fun savedRole(ctx: Context): String = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("role", "") ?: ""
 fun saveRole(ctx: Context, role: String) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("role", role).apply()
 
+/** Jumlah penawaran yang sudah dilihat per proyek (untuk angka di menu Pekerjaan). Disimpan di HP. */
+object SeenOffers {
+    val map = androidx.compose.runtime.mutableStateMapOf<String, Long>()
+    private var loaded = false
+    fun load(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        ctx.getSharedPreferences("seen_offers", Context.MODE_PRIVATE).all.forEach { (k, v) -> (v as? Long)?.let { map[k] = it } }
+    }
+    fun mark(ctx: Context, projectId: String, count: Long) {
+        if (projectId.isBlank() || (map[projectId] ?: -1L) >= count) return
+        map[projectId] = count
+        ctx.getSharedPreferences("seen_offers", Context.MODE_PRIVATE).edit().putLong(projectId, count).apply()
+    }
+}
+
+/** Proyek yang menunggu tindakan saya: dihitung untuk angka di menu Pekerjaan. */
+fun needsAction(p: com.jasagambar.app.data.Project, pemberi: Boolean): Boolean =
+    if (pemberi) p.status == "review" || p.status == "menunggu_pembayaran" || (p.status == "terbuka" && p.offerCount > (SeenOffers.map[p.id] ?: 0L))
+    else p.status == "dikerjakan" || p.status == "revisi"
+
 fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
 
 /** Pesan galat yang mudah dibaca. */
@@ -118,6 +140,7 @@ suspend fun signInWithGoogle(ctx: Context) {
 }
 
 suspend fun signOut(ctx: Context) {
+    com.jasagambar.app.Push.unregister()
     FirebaseAuth.getInstance().signOut()
     runCatching { CredentialManager.create(ctx).clearCredentialState(androidx.credentials.ClearCredentialStateRequest()) }
 }
@@ -309,8 +332,34 @@ object Routes {
 @Composable
 fun MainNav(me: UserProfile) {
     val nav = rememberNavController()
+    val ctx = LocalContext.current
+    val tabRequest = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    // Izin notifikasi (Android 13+) diminta sekali, lalu HP didaftarkan untuk menerima push.
+    val askPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { }
+    androidx.compose.runtime.LaunchedEffect(me.id) {
+        SeenOffers.load(ctx)
+        com.jasagambar.app.Push.register()
+        val prefs = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("asked_notif", false) &&
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            prefs.edit().putBoolean("asked_notif", true).apply()
+            askPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    // Notifikasi yang diketuk: buka proyek, chat, atau tab terkait.
+    val pending by com.jasagambar.app.Push.pendingRoute.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(pending) {
+        val r = pending ?: return@LaunchedEffect
+        com.jasagambar.app.Push.pendingRoute.value = null
+        nav.popBackStack(Routes.MAIN, inclusive = false)
+        if (r.startsWith("tab/")) tabRequest.intValue = r.removePrefix("tab/").toIntOrNull() ?: 0
+        else nav.navigate(r)
+    }
     NavHost(nav, startDestination = Routes.MAIN) {
-        composable(Routes.MAIN) { MainTabs(me, nav) }
+        composable(Routes.MAIN) { MainTabs(me, nav, tabRequest) }
         composable(Routes.PROJECT) { ProjectDetail(it.arguments?.getString("id") ?: "", me, nav) }
         composable(Routes.POST) { PostProject(it.arguments?.getString("edit") ?: "", me, nav) }
         composable(Routes.TALENT) { TalentDetail(it.arguments?.getString("id") ?: "", me, nav) }
@@ -320,9 +369,18 @@ fun MainNav(me: UserProfile) {
 }
 
 @Composable
-fun MainTabs(me: UserProfile, nav: NavHostController) {
+fun MainTabs(me: UserProfile, nav: NavHostController, tabRequest: androidx.compose.runtime.MutableIntState? = null) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val pemberi = me.role == ROLE_PEMBERI
+    val req = tabRequest?.intValue ?: -1
+    androidx.compose.runtime.LaunchedEffect(req) { if (req >= 0) { tab = req; tabRequest?.intValue = -1 } }
+    // Angka (badge) di menu: pesan belum dibaca dan proyek yang menunggu tindakan.
+    val chats by remember { Repo.chats() }.collectAsState(initial = emptyList())
+    val work by remember { if (pemberi) Repo.myProjects() else Repo.assignedProjects() }.collectAsState(initial = emptyList())
+    val badges = mapOf(
+        2 to work.count { needsAction(it, pemberi) },
+        3 to chats.count { it.unreadFor(Repo.uid) },
+    )
     val tabs = listOf(
         Triple(if (pemberi) "Proyek" else "Cari", Icons.Rounded.Home, 0),
         Triple("Talenta", Icons.Rounded.PersonSearch, 1),
@@ -337,7 +395,13 @@ fun MainTabs(me: UserProfile, nav: NavHostController) {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp, modifier = Modifier.shadow(16.dp)) {
                 tabs.forEach { (label, icon, i) ->
                     NavigationBarItem(
-                        selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, null) },
+                        selected = tab == i, onClick = { tab = i },
+                        icon = {
+                            val n = badges[i] ?: 0
+                            androidx.compose.material3.BadgedBox(badge = {
+                                if (n > 0) androidx.compose.material3.Badge { Text(if (n > 99) "99+" else n.toString()) }
+                            }) { Icon(icon, null) }
+                        },
                         label = { Text(label, maxLines = 1, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary,

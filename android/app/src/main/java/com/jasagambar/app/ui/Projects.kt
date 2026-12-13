@@ -1,5 +1,6 @@
 package com.jasagambar.app.ui
 
+import androidx.compose.runtime.LaunchedEffect
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -186,6 +187,7 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
     val project = p ?: run { Column(Modifier.safeDrawingPadding()) { BackBar("Proyek", nav); Loading() }; return }
     val mine = project.ownerId == Repo.uid
     val assigned = project.freelancerId == Repo.uid
+    LaunchedEffect(project.id, project.offerCount) { if (mine) SeenOffers.mark(ctx, project.id, project.offerCount) }
     val canSeeOffers = mine || me.role == ROLE_PEKERJA
     val offers by remember(id, canSeeOffers, mine) {
         if (mine) Repo.offers(id) else flowOf(emptyList())

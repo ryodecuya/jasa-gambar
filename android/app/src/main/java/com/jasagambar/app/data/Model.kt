@@ -182,8 +182,13 @@ data class Chat(
     val names: Map<String, String> = emptyMap(),
     val lastText: String = "",
     val lastAt: Long = 0,
+    val lastFrom: String = "",
+    val read: Map<String, Long> = emptyMap(),
     val projectId: String = "",
-)
+) {
+    /** Ada pesan dari pihak lain yang belum dibuka oleh [uid]. */
+    fun unreadFor(uid: String): Boolean = lastFrom.isNotBlank() && lastFrom != uid && lastAt > (read[uid] ?: 0L)
+}
 
 data class Message(
     @DocumentId val id: String = "",

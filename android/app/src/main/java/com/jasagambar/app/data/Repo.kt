@@ -254,6 +254,11 @@ object Repo {
         db.collection("chats").document(chatId).collection("messages")
             .orderBy("at", Query.Direction.ASCENDING).limitToLast(300).observe(Message::class.java)
 
+    /** Menandai percakapan sudah dibaca (untuk angka di menu Pesan). */
+    suspend fun markRead(chatId: String) {
+        runCatching { db.collection("chats").document(chatId).update("read.$uid", System.currentTimeMillis()).await() }
+    }
+
     /** Memastikan dokumen chat ada sebelum pesan dibaca. */
     suspend fun ensureChat(other: String, myName: String, otherName: String) {
         val id = chatId(uid, other)
@@ -263,7 +268,7 @@ object Repo {
         ).await()
     }
 
-    suspend fun send(other: String, text: String, file: FileRef? = null, projectId: String = "") {
+    suspend fun send(other: String, text: String, file: FileRef? = null, projectId: String = "", event: Boolean = false) {
         val id = chatId(uid, other)
         val now = System.currentTimeMillis()
         val cref = db.collection("chats").document(id)
@@ -272,16 +277,20 @@ object Repo {
                 "members" to listOf(uid, other).sorted(),
                 "lastText" to (text.ifBlank { file?.let { "Lampiran: ${it.name}" } ?: "" }).take(200),
                 "lastAt" to now,
+                "lastFrom" to uid,
+                "read" to mapOf(uid to now),
             ) + (if (projectId.isNotBlank()) mapOf("projectId" to projectId) else emptyMap()),
             SetOptions.merge(),
         ).await()
-        cref.collection("messages").add(Message(from = uid, text = text, file = file, projectId = projectId, at = now)).await()
+        val msg = mutableMapOf<String, Any?>("from" to uid, "text" to text, "file" to file, "projectId" to projectId, "at" to now)
+        if (event) msg["event"] = true
+        cref.collection("messages").add(msg).await()
     }
 
     /** Pesan pemberitahuan otomatis di chat. Gagal kirim tidak menggagalkan aksi utama. */
     private suspend fun systemMessage(other: String, projectId: String, text: String) {
         if (other.isBlank() || other == uid) return
-        runCatching { send(other, text, null, projectId) }.onFailure { Log.w(TAG, "pesan sistem gagal", it) }
+        runCatching { send(other, text, null, projectId, event = true) }.onFailure { Log.w(TAG, "pesan sistem gagal", it) }
     }
 
     // ---------- file ----------

@@ -84,13 +84,13 @@ async function loadProject(projectId) {
 }
 
 /** Pesan otomatis di chat antara pemberi kerja dan pekerja. */
-async function systemMessage(p, projectId, text) {
+async function systemMessage(p, projectId, text, to = "") {
   if (!p.ownerId || !p.freelancerId) return;
   const members = [p.ownerId, p.freelancerId].sort();
   const chat = db.doc(`chats/${members.join("_")}`);
   const now = Date.now();
-  await chat.set({ members, lastText: text.slice(0, 200), lastAt: now, projectId }, { merge: true });
-  await chat.collection("messages").add({ from: "system", text, projectId, at: now, file: null });
+  await chat.set({ members, lastText: text.slice(0, 200), lastAt: now, lastFrom: "system", projectId }, { merge: true });
+  await chat.collection("messages").add({ from: "system", text, projectId, at: now, file: null, event: true, to });
 }
 
 const rupiah = (n) => "Rp " + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
@@ -259,7 +259,7 @@ exports.releaseEscrow = onCall(async (req) => {
       if (p.status !== "review") throw new HttpsError("failed-precondition", "Hasil belum dikirim atau sudah diproses.");
     },
   });
-  await systemMessage(pr, ref.id, `Hasil "${pr.title}" diterima. ${rupiah(amount)} sudah masuk ke saldo pekerja dan bisa ditarik kapan saja.`);
+  await systemMessage(pr, ref.id, `Hasil "${pr.title}" diterima. ${rupiah(amount)} sudah masuk ke saldo pekerja dan bisa ditarik kapan saja.`, pr.freelancerId);
   return { ok: true };
 });
 
@@ -371,10 +371,10 @@ exports.deadlines = onSchedule({ schedule: "every 60 minutes", timeZone: "Asia/J
         await systemMessage(pr, d.id, `Hasil "${pr.title}" diterima otomatis karena tidak ada tanggapan dalam ${AUTO_ACCEPT_DAYS} hari. ${rupiah(amount)} sudah masuk ke saldo pekerja.`);
       } else if (age >= 6 * DAY && sent < 2) {
         await d.ref.update({ reviewReminders: 2 });
-        await systemMessage(p, d.id, `Pengingat: hasil "${p.title}" akan diterima otomatis besok bila tidak ada permintaan revisi atau sengketa.`);
+        await systemMessage(p, d.id, `Pengingat: hasil "${p.title}" akan diterima otomatis besok bila tidak ada permintaan revisi atau sengketa.`, p.ownerId);
       } else if (age >= 3 * DAY && sent < 1) {
         await d.ref.update({ reviewReminders: 1 });
-        await systemMessage(p, d.id, `Pengingat: hasil "${p.title}" menunggu review. Tanpa tanggapan, hasil diterima otomatis ${AUTO_ACCEPT_DAYS - 3} hari lagi.`);
+        await systemMessage(p, d.id, `Pengingat: hasil "${p.title}" menunggu review. Tanpa tanggapan, hasil diterima otomatis ${AUTO_ACCEPT_DAYS - 3} hari lagi.`, p.ownerId);
       }
     } catch (err) {
       logger.error("Terima otomatis gagal", { projectId: d.id, err: String(err && err.message) });
@@ -390,7 +390,7 @@ exports.deadlines = onSchedule({ schedule: "every 60 minutes", timeZone: "Asia/J
       if (age < PAY_DEADLINE_DAYS * DAY) {
         if (age >= 2 * DAY && !(p.payReminders > 0)) {
           await d.ref.update({ payReminders: 1 });
-          await systemMessage(p, d.id, `Pengingat: setor dana rekber "${p.title}" paling lambat besok. Bila tidak, pilihan penawaran dibatalkan otomatis.`);
+          await systemMessage(p, d.id, `Pengingat: setor dana rekber "${p.title}" paling lambat besok. Bila tidak, pilihan penawaran dibatalkan otomatis.`, p.ownerId);
         }
         continue;
       }
@@ -570,6 +570,59 @@ exports.markWithdrawalPaid = onCall(async (req) => {
 });
 
 /** Menghitung jumlah penawaran yang tampil di kartu proyek. */
+// ---------------------------------------------------------------------------
+// Push notification (Firebase Cloud Messaging)
+// Token tiap HP disimpan aplikasi di private/{uid}.fcmTokens. Semua kegiatan proyek
+// sudah tercatat sebagai pesan di chat, jadi cukup satu pemicu di pesan baru.
+// ---------------------------------------------------------------------------
+async function notify(uid, title, body, data = {}) {
+  if (!uid || uid === "system") return;
+  const ref = db.doc(`private/${uid}`);
+  const tokens = ((await ref.get()).get("fcmTokens") || []).filter((t) => typeof t === "string" && t);
+  if (!tokens.length) return;
+  const payload = { title: String(title).slice(0, 100), body: String(body).slice(0, 300) };
+  for (const [k, v] of Object.entries(data)) if (v) payload[k] = String(v);
+  const res = await admin.messaging().sendEachForMulticast({ tokens, data: payload, android: { priority: "high" } });
+  const dead = [];
+  res.responses.forEach((r, i) => {
+    const code = r.error && r.error.code;
+    if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token" || code === "messaging/invalid-argument") dead.push(tokens[i]);
+  });
+  if (dead.length) await ref.update({ fcmTokens: FieldValue.arrayRemove(...dead) }).catch(() => {});
+}
+
+exports.pushOnMessage = onDocumentCreated("chats/{cid}/messages/{mid}", async (event) => {
+  const m = event.data.data() || {};
+  const chat = (await db.doc(`chats/${event.params.cid}`).get()).data() || {};
+  const members = chat.members || [];
+  const text = m.text || (m.file ? `Lampiran: ${m.file.name || "file"}` : "");
+  if (!text) return;
+  const names = chat.names || {};
+  if (m.from === "system") {
+    // Pesan otomatis dari server: kirim ke kedua pihak, ketuk membuka proyek.
+    const targets = m.to ? [m.to] : members;
+    await Promise.all(targets.map((uid) => notify(uid, "JasaGambar", text, { projectId: m.projectId, other: members.find((x) => x !== uid), kind: "proyek" })));
+    return;
+  }
+  const to = members.find((x) => x !== m.from);
+  if (!to) return;
+  let sender = names[m.from];
+  if (!sender) {
+    const u = (await db.doc(`users/${m.from}`).get()).data() || {};
+    sender = (u.role === "pemberi" && u.company) || u.name || "Pesan baru";
+  }
+  if (m.event) await notify(to, sender, text, { projectId: m.projectId, other: m.from, kind: "proyek" });
+  else await notify(to, sender, text, { other: m.from, kind: "chat" });
+});
+
+exports.pushOnWithdrawal = onDocumentUpdated("withdrawals/{id}", async (event) => {
+  const b = event.data.before.data() || {};
+  const a = event.data.after.data() || {};
+  if (b.status === a.status) return;
+  if (a.status === "berhasil") await notify(a.freelancerId, "Penarikan berhasil", `${rupiah(a.amount || 0)} sudah dikirim ke rekening ${a.bankName || ""}.`.trim(), { kind: "saldo" });
+  if (a.status === "gagal") await notify(a.freelancerId, "Penarikan gagal", `${rupiah(a.amount || 0)} dikembalikan ke saldo Anda. Periksa data rekening.`, { kind: "saldo" });
+});
+
 exports.countOffer = onDocumentCreated("projects/{pid}/offers/{fid}", async (event) => {
   await db.doc(`projects/${event.params.pid}`).update({ offerCount: FieldValue.increment(1) });
 });

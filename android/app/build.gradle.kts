@@ -54,6 +54,7 @@ dependencies {
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.storage)
     implementation(libs.firebase.functions)
+    implementation("com.google.firebase:firebase-messaging")
     implementation(libs.credentials)
     implementation(libs.credentials.play)
     implementation(libs.googleid)

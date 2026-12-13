@@ -1,5 +1,8 @@
 package com.jasagambar.app.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,10 +74,18 @@ fun ChatList(me: UserProfile, nav: NavHostController) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Avatar(name, 48)
                         Column(Modifier.weight(1f)) {
-                            Text(name, style = MaterialTheme.typography.titleSmall)
-                            Text(c.lastText, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val unread = c.unreadFor(Repo.uid)
+                            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = if (unread) androidx.compose.ui.text.font.FontWeight.Bold else null)
+                            Text(c.lastText, maxLines = 1, style = MaterialTheme.typography.bodySmall,
+                                color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (unread) androidx.compose.ui.text.font.FontWeight.SemiBold else null)
                         }
-                        Text(waktu(c.lastAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(waktu(c.lastAt), style = MaterialTheme.typography.labelSmall, color = if (c.unreadFor(Repo.uid)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (c.unreadFor(Repo.uid)) androidx.compose.foundation.layout.Box(
+                                Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
                     }
                 }
             }
@@ -100,6 +111,7 @@ fun ChatScreen(other: String, me: UserProfile, nav: NavHostController) {
     var sending by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1) }
+    LaunchedEffect(ready, messages.size) { if (ready) Repo.markRead(chatId) }
 
     fun send(file: Uri?) {
         val t = text.trim()
