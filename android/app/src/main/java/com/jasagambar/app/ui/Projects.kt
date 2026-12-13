@@ -83,9 +83,27 @@ fun ProjectList(me: UserProfile, nav: NavHostController) {
     val all by remember { Repo.openProjects() }.collectAsState(initial = null)
     var cat by remember { mutableStateOf("") }
     var q by remember { mutableStateOf("") }
+    var disc by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("") }
+    var budget by remember { mutableStateOf(BUDGET_RANGES.first()) }
+    var sort by remember { mutableStateOf(PROJECT_SORTS.first()) }
+    val discOptions = listOf("Semua disiplin") + (if (cat.isBlank()) Catalog.disciplines.values.flatten() else Catalog.disciplines[cat].orEmpty())
+    val typeOptions = listOf("Semua jenis") + (if (cat.isBlank()) Catalog.jobTypes.values.flatten() else Catalog.jobTypes[cat].orEmpty()).distinct()
+    val filtered = disc.isNotBlank() || type.isNotBlank() || budget != BUDGET_RANGES.first() || sort != PROJECT_SORTS.first()
     val list = all.orEmpty().filter {
         (cat.isBlank() || it.category == cat) &&
-            (q.isBlank() || (it.title + " " + it.scope + " " + it.jobType).contains(q, ignoreCase = true))
+            (disc.isBlank() || it.discipline == disc) &&
+            (type.isBlank() || it.jobType == type) &&
+            budget.has(it.budget) &&
+            (q.isBlank() || listOf(it.title, it.scope, it.jobType, it.discipline, it.ownerName).joinToString(" ").contains(q, ignoreCase = true))
+    }.let { l ->
+        when (sort) {
+            "Budget tertinggi" -> l.sortedByDescending { it.budget }
+            "Budget terendah" -> l.sortedBy { it.budget }
+            "Tenggat terdekat" -> l.sortedBy { deadlineKey(it.deadline) }
+            "Penawaran paling sedikit" -> l.sortedBy { it.offerCount }
+            else -> l.sortedByDescending { it.createdAt }
+        }
     }
     val pemberi = me.role == ROLE_PEMBERI
     Box(Modifier.fillMaxSize()) {
@@ -100,7 +118,19 @@ fun ProjectList(me: UserProfile, nav: NavHostController) {
                     SearchBox(q, { q = it }, "Cari judul atau lingkup")
                 }
             }
-            item { CategoryChips(cat, Modifier.padding(horizontal = 16.dp)) { cat = it } }
+            item { CategoryChips(cat, Modifier.padding(horizontal = 16.dp)) { cat = it; disc = ""; type = "" } }
+            item {
+                FilterRow {
+                    SortPill(sort, PROJECT_SORTS) { sort = it }
+                    FilterPill("Disiplin", disc, discOptions) { disc = if (it == discOptions.first()) "" else it }
+                    FilterPill("Jenis pekerjaan", type, typeOptions) { type = if (it == typeOptions.first()) "" else it }
+                    FilterPill("Budget", budget.label, BUDGET_RANGES.map { it.label }) { l -> budget = BUDGET_RANGES.first { it.label == l } }
+                    if (filtered) ResetPill { disc = ""; type = ""; budget = BUDGET_RANGES.first(); sort = PROJECT_SORTS.first() }
+                }
+            }
+            if (all != null && all!!.isNotEmpty()) item {
+                Text("${list.size} proyek", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+            }
             when {
                 all == null -> item { Empty("Memuat proyek…", Icons.Rounded.HourglassTop) }
                 list.isEmpty() -> item {
@@ -123,6 +153,8 @@ fun ProjectList(me: UserProfile, nav: NavHostController) {
         }
     }
 }
+
+val PROJECT_SORTS = listOf("Terbaru", "Budget tertinggi", "Budget terendah", "Tenggat terdekat", "Penawaran paling sedikit")
 
 @Composable
 fun CategoryChips(selected: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
@@ -573,22 +605,61 @@ fun MyWork(me: UserProfile, nav: NavHostController) {
     val pemberi = me.role == ROLE_PEMBERI
     val mine by remember { if (pemberi) Repo.myProjects() else Repo.assignedProjects() }.collectAsState(initial = null)
     val offers by remember { if (pemberi) flowOf(emptyList()) else Repo.myOffers() }.collectAsState(initial = emptyList())
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            ScreenTitle(if (pemberi) "Proyek Anda" else "Pekerjaan Anda", if (pemberi) "Pantau penawaran, pembayaran, dan hasil gambar" else "Pekerjaan berjalan dan penawaran yang Anda kirim")
+    var tab by remember { mutableStateOf("Semua") }
+    var q by remember { mutableStateOf("") }
+    var cat by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf(WORK_SORTS.first()) }
+    val all = mine.orEmpty().filter {
+        (cat.isBlank() || it.category == cat) && (q.isBlank() || listOf(it.title, it.scope, it.ownerName, it.jobType).joinToString(" ").contains(q, true))
+    }.let { l ->
+        when (sort) {
+            "Tenggat terdekat" -> l.sortedBy { deadlineKey(it.deadline) }
+            "Nilai tertinggi" -> l.sortedByDescending { if (it.agreedPrice > 0) it.agreedPrice else it.budget }
+            "Dibuat terbaru" -> l.sortedByDescending { it.createdAt }
+            else -> l.sortedByDescending { maxOf(it.updatedAt, it.createdAt) }
         }
-        val list = mine
-        if (list == null) item { Empty("Memuat…", Icons.Rounded.HourglassTop) }
-        else {
-            val active = list.filter { it.status !in listOf("selesai", "dibatalkan") }
-            val done = list.filter { it.status in listOf("selesai", "dibatalkan") }
-            if (active.isEmpty() && done.isEmpty() && offers.isEmpty()) item { Empty(if (pemberi) "Anda belum memasang proyek." else "Belum ada pekerjaan. Kirim penawaran dari tab Cari.", Icons.Rounded.Work) }
-            if (active.isNotEmpty()) item { Text("Berjalan", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp)) }
-            items(active, key = { "a" + it.id }) { p -> ProjectCard(p) { nav.navigate(Routes.project(p.id)) } }
-            if (!pemberi) {
-                val pending = offers.filter { it.status == "menunggu" }
-                if (pending.isNotEmpty()) item { Text("Penawaran terkirim", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp)) }
-                items(pending, key = { "o" + it.projectId }) { o ->
+    }
+    val pendingOffers = offers.filter { it.status == "menunggu" && (q.isBlank() || it.projectTitle.contains(q, true)) }
+    val groups = linkedMapOf(
+        "Semua" to all,
+        "Perlu tindakan" to all.filter { needsAction(it, pemberi) },
+        "Berjalan" to all.filter { it.status !in listOf("selesai", "dibatalkan") },
+        "Selesai" to all.filter { it.status == "selesai" },
+        "Dibatalkan" to all.filter { it.status == "dibatalkan" },
+    )
+    val tabs = groups.keys.toList() + if (pemberi) emptyList() else listOf("Penawaran")
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ScreenTitle(if (pemberi) "Proyek Anda" else "Pekerjaan Anda", if (pemberi) "Pantau penawaran, pembayaran, dan hasil gambar" else "Pekerjaan berjalan dan penawaran yang Anda kirim")
+                SearchBox(q, { q = it }, "Cari judul proyek")
+            }
+        }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
+                items(tabs) { t ->
+                    val n = if (t == "Penawaran") pendingOffers.size else groups[t].orEmpty().size
+                    FilterChip(
+                        selected = tab == t, onClick = { tab = t },
+                        label = { Text(if (t == "Semua") t else "$t ($n)") },
+                        colors = if (t == "Perlu tindakan" && n > 0 && tab != t)
+                            androidx.compose.material3.FilterChipDefaults.filterChipColors(labelColor = MaterialTheme.colorScheme.error) else androidx.compose.material3.FilterChipDefaults.filterChipColors(),
+                    )
+                }
+            }
+        }
+        if (tab != "Penawaran") item {
+            FilterRow {
+                SortPill(sort, WORK_SORTS) { sort = it }
+                FilterPill("Kategori", cat, listOf("Semua kategori") + Catalog.categories) { cat = if (it == "Semua kategori") "" else it }
+                if (cat.isNotBlank() || sort != WORK_SORTS.first()) ResetPill { cat = ""; sort = WORK_SORTS.first() }
+            }
+        }
+        if (mine == null) { item { Empty("Memuat…", Icons.Rounded.HourglassTop) }; return@LazyColumn }
+        if (tab == "Penawaran") {
+            if (pendingOffers.isEmpty()) item { Empty("Tidak ada penawaran yang menunggu jawaban.", Icons.Rounded.Work) }
+            items(pendingOffers, key = { "o" + it.projectId }) { o ->
+                Box(Modifier.padding(horizontal = 16.dp)) {
                     AppCard(onClick = { nav.navigate(Routes.project(o.projectId)) }, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
                             Text(o.projectTitle, fontWeight = FontWeight.SemiBold)
@@ -597,11 +668,39 @@ fun MyWork(me: UserProfile, nav: NavHostController) {
                     }
                 }
             }
-            if (done.isNotEmpty()) item { Text("Selesai", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp)) }
-            items(done, key = { "d" + it.id }) { p -> ProjectCard(p) { nav.navigate(Routes.project(p.id)) } }
+            return@LazyColumn
+        }
+        val list = groups[tab].orEmpty()
+        if (list.isEmpty()) item {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                Empty(
+                    when {
+                        mine!!.isEmpty() -> if (pemberi) "Anda belum memasang proyek." else "Belum ada pekerjaan. Kirim penawaran dari tab Cari."
+                        tab == "Perlu tindakan" -> "Tidak ada yang perlu ditindaklanjuti. Mantap!"
+                        else -> "Tidak ada proyek di bagian ini."
+                    },
+                    Icons.Rounded.Work,
+                )
+            }
+        }
+        items(list, key = { it.id }) { p -> Box(Modifier.padding(horizontal = 16.dp)) { ProjectCard(p) { nav.navigate(Routes.project(p.id)) } } }
+        if (tab == "Semua" && !pemberi && pendingOffers.isNotEmpty()) {
+            item { Text("Penawaran terkirim (${pendingOffers.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 6.dp)) }
+            items(pendingOffers, key = { "so" + it.projectId }) { o ->
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    AppCard(onClick = { nav.navigate(Routes.project(o.projectId)) }, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(o.projectTitle, fontWeight = FontWeight.SemiBold)
+                            Text("${rupiah(o.price)} · ${o.days} hari · ${Catalog.offerLabel[o.status]}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
         }
     }
 }
+
+val WORK_SORTS = listOf("Terakhir diperbarui", "Tenggat terdekat", "Nilai tertinggi", "Dibuat terbaru")
 
 /** Kotak pemberitahuan berikon. */
 @Composable

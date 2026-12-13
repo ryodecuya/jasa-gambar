@@ -49,16 +49,40 @@ import com.jasagambar.app.data.UserProfile
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
+val TALENT_SORTS = listOf("Pengalaman terbanyak", "Tarif terendah", "Tarif tertinggi", "Portofolio terbanyak", "Baru bergabung", "Nama A–Z")
+
 @Composable
 fun TalentList(nav: NavHostController) {
     val all by remember { Repo.talents() }.collectAsState(initial = null)
     var cat by remember { mutableStateOf("") }
     var soft by remember { mutableStateOf("") }
     var q by remember { mutableStateOf("") }
+    var disc by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("") }
+    var exp by remember { mutableStateOf(EXPERIENCE.first()) }
+    var rate by remember { mutableStateOf(RATE_RANGES.first()) }
+    var withPf by remember { mutableStateOf(false) }
+    var sort by remember { mutableStateOf(TALENT_SORTS.first()) }
+    val discOptions = listOf("Semua disiplin") + (if (cat.isBlank()) Catalog.disciplines.values.flatten() else Catalog.disciplines[cat].orEmpty())
+    val cityOptions = listOf("Semua kota") + all.orEmpty().map { it.city.trim() }.filter { it.isNotBlank() }
+        .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+    val filtered = disc.isNotBlank() || soft.isNotBlank() || city.isNotBlank() || exp != EXPERIENCE.first() ||
+        rate != RATE_RANGES.first() || withPf || sort != TALENT_SORTS.first()
     val list = all.orEmpty().filter {
-        (cat.isBlank() || cat in it.categories) && (soft.isBlank() || soft in it.software) &&
-            (q.isBlank() || listOf(it.name, it.headline, it.city, it.bio, it.certs).joinToString(" ").contains(q, true))
-    }.sortedByDescending { it.years }
+        (cat.isBlank() || cat in it.categories) && (disc.isBlank() || disc in it.disciplines) &&
+            (soft.isBlank() || soft in it.software) && (city.isBlank() || it.city.trim().equals(city, true)) &&
+            it.years >= exp.second && (rate == RATE_RANGES.first() || rate.has(it.rate)) && (!withPf || it.portfolio.isNotEmpty()) &&
+            (q.isBlank() || listOf(it.name, it.headline, it.city, it.bio, it.certs, it.software.joinToString(" "), it.disciplines.joinToString(" ")).joinToString(" ").contains(q, true))
+    }.let { l ->
+        when (sort) {
+            "Tarif terendah" -> l.sortedWith(compareBy({ it.rate <= 0 }, { it.rate }))
+            "Tarif tertinggi" -> l.sortedByDescending { it.rate }
+            "Portofolio terbanyak" -> l.sortedByDescending { it.portfolio.size }
+            "Baru bergabung" -> l.sortedByDescending { it.createdAt }
+            "Nama A–Z" -> l.sortedBy { it.name.lowercase() }
+            else -> l.sortedByDescending { it.years }
+        }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             HeroHeader(eyebrow = "Talenta", title = "Drafter dan engineer siap bekerja", subtitle = "${all.orEmpty().size} pekerja terdaftar") {
@@ -68,9 +92,23 @@ fun TalentList(nav: NavHostController) {
         }
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CategoryChips(cat) { cat = it }
-                Dropdown("Software", soft.ifBlank { "Semua software" }, listOf("Semua software") + Catalog.software) { soft = if (it == "Semua software") "" else it }
+                CategoryChips(cat) { cat = it; disc = "" }
             }
+        }
+        item {
+            FilterRow {
+                SortPill(sort, TALENT_SORTS) { sort = it }
+                FilterPill("Disiplin", disc, discOptions) { disc = if (it == discOptions.first()) "" else it }
+                FilterPill("Software", soft, listOf("Semua software") + Catalog.software) { soft = if (it == "Semua software") "" else it }
+                FilterPill("Kota", city, cityOptions) { city = if (it == cityOptions.first()) "" else it }
+                FilterPill("Pengalaman", exp.first, EXPERIENCE.map { it.first }) { l -> exp = EXPERIENCE.first { it.first == l } }
+                FilterPill("Tarif", rate.label, RATE_RANGES.map { it.label }) { l -> rate = RATE_RANGES.first { it.label == l } }
+                TogglePill("Ada portofolio", withPf) { withPf = it }
+                if (filtered) ResetPill { disc = ""; soft = ""; city = ""; exp = EXPERIENCE.first(); rate = RATE_RANGES.first(); withPf = false; sort = TALENT_SORTS.first() }
+            }
+        }
+        if (all != null && all!!.isNotEmpty()) item {
+            Text("${list.size} pekerja", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
         }
         when {
             all == null -> item { Empty("Memuat pekerja…", Icons.Rounded.HourglassTop) }
