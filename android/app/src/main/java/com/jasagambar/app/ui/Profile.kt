@@ -64,6 +64,7 @@ import com.jasagambar.app.data.ALERT_SOFTWARE
 import com.jasagambar.app.data.ALERT_KEDUANYA
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import com.jasagambar.app.data.PrivateInfo
 import com.jasagambar.app.data.ROLE_PEKERJA
 import com.jasagambar.app.data.Repo
@@ -386,6 +387,9 @@ fun Account(me: UserProfile, nav: NavHostController) {
             }
         }
         Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = { nav.navigate(Routes.INTRO) }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Kenali fitur aplikasi")
+        }
         OutlinedButton(
             onClick = { scope.launch { signOut(ctx) } }, modifier = Modifier.fillMaxWidth().height(50.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),

@@ -91,7 +91,7 @@ import com.jasagambar.app.data.UserProfile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-private const val PREF = "jasagambar"
+internal const val PREF = "jasagambar"
 
 fun savedRole(ctx: Context): String = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("role", "") ?: ""
 fun saveRole(ctx: Context, role: String) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("role", role).apply()
@@ -156,6 +156,11 @@ fun AppRoot() {
     }
     var role by remember { mutableStateOf(savedRole(ctx)) }
 
+    var intro by remember { mutableStateOf(!introSeen(ctx)) }
+    if (uid.isBlank() && intro) {
+        FeatureIntro { markIntroSeen(ctx); intro = false }
+        return
+    }
     if (uid.isBlank()) {
         Welcome(role, onRole = { role = it; saveRole(ctx, it) })
         return
@@ -333,6 +338,7 @@ object Routes {
     const val TALENT = "talent/{id}"
     const val CHAT = "chat/{other}"
     const val EDIT_PROFILE = "editProfile"
+    const val INTRO = "intro"
     fun project(id: String) = "project/$id"
     fun post(edit: String = "") = "post?edit=$edit"
     fun talent(id: String) = "talent/$id"
@@ -376,6 +382,7 @@ fun MainNav(me: UserProfile) {
         composable(Routes.TALENT) { TalentDetail(it.arguments?.getString("id") ?: "", me, nav) }
         composable(Routes.CHAT) { ChatScreen(it.arguments?.getString("other") ?: "", me, nav) }
         composable(Routes.EDIT_PROFILE) { SetupProfile(me.role, me) { nav.popBackStack() } }
+        composable(Routes.INTRO) { FeatureIntro { nav.popBackStack() } }
     }
 }
 
