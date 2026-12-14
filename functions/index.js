@@ -326,7 +326,41 @@ exports.trackProjectStatus = onDocumentUpdated("projects/{pid}", async (event) =
   const now = Date.now();
   if (after.status === "review") await event.data.after.ref.update({ reviewAt: now, reviewReminders: 0 });
   if (after.status === "menunggu_pembayaran") await event.data.after.ref.update({ chosenAt: now, payReminders: 0 });
+  if (after.status === "selesai") await unlockFinals(event.data.after.ref, after);
 });
+
+/**
+ * Membuka kunci file final setelah proyek selesai (dana dilepas): untuk tiap file final milik pekerja,
+ * buat link unduhan bertoken dan simpan di deliveries/{id}.finalUrls. Klien tidak pernah melihat token
+ * sebelum tahap ini karena aturan Storage hanya mengizinkan pekerja membaca folder "final".
+ */
+async function unlockFinals(ref, p) {
+  const bucket = admin.storage().bucket();
+  const prefix = `users/${p.freelancerId}/final/`;
+  const dels = await ref.collection("deliveries").where("kind", "==", "hasil").get();
+  for (const d of dels.docs) {
+    const finals = d.get("finals") || [];
+    const urls = {};
+    for (const f of finals) {
+      const path = String(f.path || "").replace(/^\/+/, "");
+      if (!path.startsWith(prefix)) continue; // hanya file di folder final milik pekerja proyek ini
+      try {
+        const file = bucket.file(path);
+        const [meta] = await file.getMetadata();
+        let token = String((meta.metadata && meta.metadata.firebaseStorageDownloadTokens) || "").split(",")[0];
+        if (!token) {
+          token = crypto.randomUUID();
+          await file.setMetadata({ metadata: { firebaseStorageDownloadTokens: token } });
+        }
+        const host = process.env.FIREBASE_STORAGE_EMULATOR_HOST ? `http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}` : "https://firebasestorage.googleapis.com";
+        urls[path.replace(/\//g, "|")] = `${host}/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
+      } catch (e) {
+        logger.warn("file final tidak ditemukan", { project: ref.id, path, err: e.message });
+      }
+    }
+    if (Object.keys(urls).length) await d.ref.update({ finalUrls: urls });
+  }
+}
 
 /** Membuka kembali proyek yang tidak dibayar: penawaran bisa dipilih ulang. */
 async function reopenUnpaid(ref) {

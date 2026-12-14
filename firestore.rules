@@ -104,7 +104,10 @@ service cloud.firestore {
       // Riwayat kirim hasil / permintaan revisi.
       match /deliveries/{did} {
         allow read: if isParty();
-        allow create: if request.resource.data.by == request.auth.uid && (
+        // finalUrls (link unduhan file final) hanya diisi Cloud Functions setelah dana dilepas.
+        allow create: if request.resource.data.by == request.auth.uid
+          && !request.resource.data.keys().hasAny(['finalUrls']) && (
+
           (isMe(project().freelancerId) && request.resource.data.kind == 'hasil' && project().status in ['dikerjakan', 'revisi'])
           || (isMe(project().ownerId) && request.resource.data.kind == 'revisi' && project().status == 'review')
         );

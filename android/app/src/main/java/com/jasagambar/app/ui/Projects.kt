@@ -35,6 +35,9 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Download
+import com.jasagambar.app.data.Delivery
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.produceState
@@ -360,7 +363,7 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
                         }
                         "review" -> {
                             Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
-                                confirm = "Terima hasil? Dana rekber langsung masuk ke saldo pekerja dan tidak bisa dibatalkan." to { act { Repo.releaseEscrow(project.id); toast(ctx, "Proyek selesai. Dana sudah masuk ke saldo pekerja.") } }
+                                confirm = "Terima hasil? Dana rekber langsung masuk ke saldo pekerja dan tidak bisa dibatalkan. Setelah itu file final terbuka untuk Anda unduh." to { act { Repo.releaseEscrow(project.id); toast(ctx, "Proyek selesai. Dana sudah masuk ke saldo pekerja.") } }
                             }) { Text("Terima hasil dan bayar pekerja") }
                             if (project.revisions < Catalog.MAX_REVISIONS) {
                                 OutlinedButton(enabled = !busy, onClick = { revisiDlg = true }, modifier = Modifier.fillMaxWidth()) {
@@ -426,7 +429,9 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                             Text((if (d.kind == "revisi") "Permintaan revisi" else "Hasil dikirim") + " · " + waktu(d.at), fontWeight = FontWeight.SemiBold)
                             if (d.note.isNotBlank()) Text(d.note)
+                            if (d.kind == "hasil" && d.finals.isNotEmpty() && d.files.isNotEmpty()) Text("Preview", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             FileList(d.files, ctx)
+                            if (d.finals.isNotEmpty()) FinalFiles(d, project, mine)
                             HorizontalDivider(Modifier.padding(top = 6.dp))
                         }
                     }
@@ -440,7 +445,7 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
         Repo.openDispute(project.id, note)
     }
     if (offerDlg) OfferDialog(project, me, myOffer) { offerDlg = false }
-    if (deliverDlg) UploadNoteDialog("Kirim hasil gambar", "Catatan untuk pemberi kerja", requireNote = false, onClose = { deliverDlg = false }) { note, files -> Repo.deliver(project, note, files) }
+    if (deliverDlg) DeliverDialog(project) { deliverDlg = false }
     if (revisiDlg) UploadNoteDialog("Minta revisi", "Apa yang perlu diperbaiki?", requireNote = true, onClose = { revisiDlg = false }) { note, files -> Repo.requestRevision(project, note, files) }
     confirm?.let { (text, action) ->
         AlertDialog(
@@ -506,6 +511,96 @@ private fun OfferDialog(p: Project, me: UserProfile, existing: Offer?, onClose: 
             }) { Text("Kirim") }
         },
         dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Batal") } },
+    )
+}
+
+/** File final: pekerja melihat namanya; pemberi kerja melihat gembok sampai proyek selesai, lalu bisa mengunduh. */
+@Composable
+private fun FinalFiles(d: Delivery, p: Project, owner: Boolean) {
+    val ctx = LocalContext.current
+    val done = p.status == "selesai"
+    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("File final", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        d.finals.forEach { f ->
+            val url = d.finalUrl(f)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (url.isNotBlank()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                onClick = { if (url.isNotBlank()) openUrl(ctx, url) },
+                enabled = url.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(if (url.isNotBlank()) Icons.Rounded.Download else Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                        if (f.size > 0) Text(ukuran(f.size), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        val hint = when {
+            done && d.finalUrls.isEmpty() -> "Membuka kunci file…"
+            done -> null
+            owner -> "Terkunci. File final bisa diunduh setelah Anda menerima hasil dan dana dilepas ke pekerja."
+            else -> "Terkunci untuk pemberi kerja sampai hasil diterima dan dana dilepas ke Anda."
+        }
+        if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+fun ukuran(b: Long): String = when {
+    b >= 1_048_576 -> String.format(java.util.Locale.US, "%.1f MB", b / 1_048_576.0)
+    b >= 1024 -> "${b / 1024} KB"
+    else -> "$b B"
+}
+
+/** Kirim hasil: preview (bisa dicek sekarang) + file final (terkunci sampai dana dilepas). */
+@Composable
+private fun DeliverDialog(p: Project, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf("") }
+    var previews by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var finals by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    val pickPreview = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { previews = previews + it }
+    val pickFinal = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { finals = finals + it }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text(if (p.status == "revisi") "Kirim hasil revisi" else "Kirim hasil gambar") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("1. File preview", style = MaterialTheme.typography.titleSmall)
+                Text("Langsung bisa dibuka pemberi kerja untuk dicek. Sebaiknya PDF/gambar dengan watermark \"PREVIEW\" atau resolusi rendah.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { pickPreview.launch(arrayOf("application/pdf", "image/*")) }) { Text("Pilih file preview (${previews.size})") }
+                PickedFiles(previews) { u -> previews = previews - u }
+                Text("2. File final (terkunci)", style = MaterialTheme.typography.titleSmall)
+                Text("Misalnya DWG + PDF bersih. Pemberi kerja hanya melihat nama file sampai ia menerima hasil dan dana rekber dilepas ke Anda.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { pickFinal.launch(arrayOf("*/*")) }) { Icon(Icons.Rounded.Lock, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Pilih file final (${finals.size})") }
+                PickedFiles(finals) { u -> finals = finals - u }
+                OutlinedTextField(note, { note = it.take(2000) }, label = { Text("Catatan untuk pemberi kerja") }, modifier = Modifier.fillMaxWidth().height(110.dp))
+                if (busy) Text("Mengunggah dan mengirim…")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                if (finals.isEmpty()) { toast(ctx, "Lampirkan file final (mis. DWG dan PDF). File ini terkunci sampai dana dilepas."); return@TextButton }
+                busy = true
+                scope.launch {
+                    try {
+                        val pv = previews.map { Repo.upload(ctx, it, "files") }
+                        val fn = finals.map { Repo.uploadFinal(ctx, it, p.id) }
+                        Repo.deliver(p, note.trim(), pv, fn)
+                        toast(ctx, "Hasil terkirim"); onClose()
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, errText(e)) }
+                    busy = false
+                }
+            }) { Text("Kirim") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Batal") } },
     )
 }
 

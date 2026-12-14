@@ -10,6 +10,7 @@ data class FileRef(
     val path: String = "",
     val name: String = "",
     val type: String = "",
+    val size: Long = 0,
 )
 
 /** Paket tarif pekerja, misalnya "Dasar: Rp 150.000/gambar, 1x revisi, 3 hari". */
@@ -199,9 +200,16 @@ data class Delivery(
     val kind: String = "hasil",
     val by: String = "",
     val note: String = "",
+    /** File preview: langsung bisa dibuka pemberi kerja untuk dicek. */
     val files: List<FileRef> = emptyList(),
+    /** File final (mis. DWG + PDF bersih): terkunci, tanpa URL, sampai proyek selesai dan dana dilepas. */
+    val finals: List<FileRef> = emptyList(),
+    /** Diisi Cloud Functions saat proyek selesai: path file final -> URL unduhan. */
+    val finalUrls: Map<String, String> = emptyMap(),
     val at: Long = 0,
-)
+) {
+    fun finalUrl(f: FileRef): String = finalUrls[f.path.trimStart('/').replace('/', '|')].orEmpty()
+}
 
 data class Chat(
     @DocumentId val id: String = "",

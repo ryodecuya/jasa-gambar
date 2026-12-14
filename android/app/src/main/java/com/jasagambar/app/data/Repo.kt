@@ -160,10 +160,13 @@ object Repo {
         db.collection("projects").document(projectId).collection("deliveries")
             .orderBy("at", Query.Direction.DESCENDING).observe(Delivery::class.java)
 
-    suspend fun deliver(p: Project, note: String, files: List<FileRef>) {
+    suspend fun deliver(p: Project, note: String, files: List<FileRef>, finals: List<FileRef>) {
         val pref = db.collection("projects").document(p.id)
         val batch = db.batch()
-        batch.set(pref.collection("deliveries").document(), Delivery(kind = "hasil", by = uid, note = note, files = files, at = System.currentTimeMillis()))
+        batch.set(
+            pref.collection("deliveries").document(),
+            mapOf("kind" to "hasil", "by" to uid, "note" to note, "files" to files, "finals" to finals, "at" to System.currentTimeMillis()),
+        )
         batch.update(pref, mapOf("status" to "review", "updatedAt" to System.currentTimeMillis()))
         batch.commit().await()
         systemMessage(p.ownerId, p.id, "Hasil gambar untuk \"${p.title}\" sudah dikirim. Silakan direview.")
@@ -341,6 +344,19 @@ object Repo {
         val ref = storage.reference.child("users/$uid/$folder/${System.currentTimeMillis()}_$safe")
         ref.putFile(uri, StorageMetadata.Builder().setContentType(type).build()).await()
         return FileRef(url = ref.downloadUrl.await().toString(), path = ref.path, name = name, type = type)
+    }
+
+    /**
+     * File final hasil kerja: disimpan di folder "final" yang hanya bisa dibaca pemiliknya (aturan Storage).
+     * URL unduhan sengaja tidak diambil; server membuatnya setelah dana rekber dilepas.
+     */
+    suspend fun uploadFinal(ctx: Context, uri: Uri, projectId: String): FileRef {
+        val name = displayName(ctx, uri)
+        val type = ctx.contentResolver.getType(uri) ?: "application/octet-stream"
+        val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(80)
+        val ref = storage.reference.child("users/$uid/final/$projectId/${System.currentTimeMillis()}_$safe")
+        val snap = ref.putFile(uri, StorageMetadata.Builder().setContentType(type).build()).await()
+        return FileRef(url = "", path = ref.path, name = name, type = type, size = snap.totalByteCount)
     }
 
     /** Foto profil / logo: diperkecil ke maks 640 px (JPEG) lalu diunggah ke folder publik avatar. */
