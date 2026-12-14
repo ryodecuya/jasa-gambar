@@ -271,7 +271,12 @@ private fun EmailLoginDialog(onClose: () -> Unit) {
                         onClose()
                     } catch (e: Exception) {
                         if (e is kotlinx.coroutines.CancellationException) throw e
-                        toast(ctx, "Email atau sandi salah.")
+                        val code = (e as? com.google.firebase.auth.FirebaseAuthException)?.errorCode.orEmpty()
+                        toast(ctx, when {
+                            code == "ERROR_INVALID_CREDENTIAL" || code == "ERROR_WRONG_PASSWORD" || code == "ERROR_USER_NOT_FOUND" || code == "ERROR_INVALID_EMAIL" -> "Email atau sandi salah."
+                            code == "ERROR_OPERATION_NOT_ALLOWED" -> "Login email belum diaktifkan di Firebase (Authentication > Sign-in method > Email/Password)."
+                            else -> "Gagal masuk: ${errText(e)}"
+                        })
                         busy = false
                     }
                 }
