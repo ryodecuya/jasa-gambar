@@ -256,13 +256,29 @@ object Repo {
         db.collection("chats").whereArrayContains("members", uid)
             .orderBy("lastAt", Query.Direction.DESCENDING).observe(Chat::class.java)
 
-    fun messages(chatId: String): Flow<List<Message>> =
-        db.collection("chats").document(chatId).collection("messages")
-            .orderBy("at", Query.Direction.ASCENDING).limitToLast(300).observe(Message::class.java)
+    fun messages(chatId: String): Flow<List<ChatMsg>> = callbackFlow {
+        // MetadataChanges.INCLUDE: pesan yang belum sampai server ditandai pending, lalu berubah jadi terkirim.
+        val reg = db.collection("chats").document(chatId).collection("messages")
+            .orderBy("at", Query.Direction.ASCENDING).limitToLast(300)
+            .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, err ->
+                if (err != null) { Log.w(TAG, "pesan gagal", err); trySend(emptyList()); return@addSnapshotListener }
+                trySend(snap?.documents.orEmpty().mapNotNull { d -> d.toObject(Message::class.java)?.let { ChatMsg(it, d.metadata.hasPendingWrites()) } })
+            }
+        awaitClose { reg.remove() }
+    }
+
+    fun chat(chatId: String): Flow<Chat?> = db.collection("chats").document(chatId).observe(Chat::class.java)
+
+    /** Menandai pesan sudah sampai ke perangkat ini (centang dua abu-abu di pengirim). */
+    suspend fun markDelivered(chatId: String, upTo: Long) {
+        if (uid.isBlank()) return
+        runCatching { db.collection("chats").document(chatId).update("delivered.$uid", maxOf(System.currentTimeMillis(), upTo)).await() }
+    }
 
     /** Menandai percakapan sudah dibaca (untuk angka di menu Pesan). */
-    suspend fun markRead(chatId: String) {
-        runCatching { db.collection("chats").document(chatId).update("read.$uid", System.currentTimeMillis()).await() }
+    suspend fun markRead(chatId: String, upTo: Long = 0) {
+        // maxOf: jam HP pembaca yang terlambat tidak membuat pesan tampak belum dibaca.
+        runCatching { db.collection("chats").document(chatId).update("read.$uid", maxOf(System.currentTimeMillis(), upTo)).await() }
     }
 
     /** Memastikan dokumen chat ada sebelum pesan dibaca. */
@@ -291,6 +307,24 @@ object Repo {
         val msg = mutableMapOf<String, Any?>("from" to uid, "text" to text, "file" to file, "projectId" to projectId, "at" to now)
         if (event) msg["event"] = true
         cref.collection("messages").add(msg).await()
+    }
+
+    /**
+     * Kirim pesan di layar chat (dokumen chat sudah ada). Pesan dan ringkasan chat ditulis dalam satu batch,
+     * sehingga pesan langsung tampil sebagai pending walau sinyal lemah, lalu centang saat sampai server.
+     */
+    fun sendInChat(other: String, text: String, file: FileRef? = null): com.google.android.gms.tasks.Task<Void> {
+        val now = System.currentTimeMillis()
+        val cref = db.collection("chats").document(chatId(uid, other))
+        val batch = db.batch()
+        batch.set(
+            cref, mapOf(
+                "lastText" to (text.ifBlank { file?.let { "Lampiran: ${it.name}" } ?: "" }).take(200),
+                "lastAt" to now, "lastFrom" to uid, "read" to mapOf(uid to now),
+            ), SetOptions.merge()
+        )
+        batch.set(cref.collection("messages").document(), mapOf("from" to uid, "text" to text, "file" to file, "projectId" to "", "at" to now))
+        return batch.commit()
     }
 
     /** Pesan pemberitahuan otomatis di chat. Gagal kirim tidak menggagalkan aksi utama. */

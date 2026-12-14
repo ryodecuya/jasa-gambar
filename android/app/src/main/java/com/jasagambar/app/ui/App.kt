@@ -387,6 +387,8 @@ fun MainTabs(me: UserProfile, nav: NavHostController, tabRequest: androidx.compo
     androidx.compose.runtime.LaunchedEffect(req) { if (req >= 0) { tab = req; tabRequest?.intValue = -1 } }
     // Angka (badge) di menu: pesan belum dibaca dan proyek yang menunggu tindakan.
     val chats by remember { Repo.chats() }.collectAsState(initial = emptyList())
+    // Pesan baru yang sudah sampai ke HP ini: pengirim melihat centang dua.
+    androidx.compose.runtime.LaunchedEffect(chats) { chats.filter { it.undeliveredFor(Repo.uid) }.forEach { Repo.markDelivered(it.id, it.lastAt) } }
     val work by remember { if (pemberi) Repo.myProjects() else Repo.assignedProjects() }.collectAsState(initial = emptyList())
     val badges = mapOf(
         2 to work.count { needsAction(it, pemberi) },

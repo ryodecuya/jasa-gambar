@@ -9,6 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material3.FilledIconButton
@@ -23,6 +26,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -52,7 +57,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import coil3.compose.AsyncImage
+import com.jasagambar.app.data.ChatMsg
 import com.jasagambar.app.data.Message
+import com.jasagambar.app.data.MsgStatus
 import com.jasagambar.app.data.Repo
 import com.jasagambar.app.data.UserProfile
 import kotlinx.coroutines.flow.emptyFlow
@@ -76,9 +83,15 @@ fun ChatList(me: UserProfile, nav: NavHostController) {
                         Column(Modifier.weight(1f)) {
                             val unread = c.unreadFor(Repo.uid)
                             Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = if (unread) androidx.compose.ui.text.font.FontWeight.Bold else null)
-                            Text(c.lastText, maxLines = 1, style = MaterialTheme.typography.bodySmall,
-                                color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = if (unread) androidx.compose.ui.text.font.FontWeight.SemiBold else null)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (c.lastFrom == Repo.uid) {
+                                    StatusTicks(c.statusOf(c.lastAt, other), MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Text(c.lastText, maxLines = 1, style = MaterialTheme.typography.bodySmall,
+                                    color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (unread) androidx.compose.ui.text.font.FontWeight.SemiBold else null)
+                            }
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(waktu(c.lastAt), style = MaterialTheme.typography.labelSmall, color = if (c.unreadFor(Repo.uid)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -107,21 +120,29 @@ fun ChatScreen(other: String, me: UserProfile, nav: NavHostController) {
             .onFailure { if (it !is kotlinx.coroutines.CancellationException) toast(ctx, errText(it)) }
     }
     val messages by remember(ready) { if (ready) Repo.messages(chatId) else emptyFlow() }.collectAsState(initial = emptyList())
+    val chat by remember(chatId) { Repo.chat(chatId) }.collectAsState(initial = null)
     var text by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1) }
-    LaunchedEffect(ready, messages.size) { if (ready) Repo.markRead(chatId) }
+    LaunchedEffect(ready, messages.size) { if (ready) Repo.markRead(chatId, messages.lastOrNull()?.m?.at ?: 0) }
 
     fun send(file: Uri?) {
         val t = text.trim()
         if (t.isBlank() && file == null) return
+        val fail: (Exception) -> Unit = { e -> toast(ctx, "Pesan gagal terkirim: ${errText(e)}") }
+        if (file == null) {
+            // Teks langsung tampil (jam = pending) tanpa menunggu server, seperti WhatsApp.
+            text = ""
+            Repo.sendInChat(other, t).addOnFailureListener(fail)
+            return
+        }
         sending = true
         scope.launch {
             try {
-                val f = file?.let { Repo.upload(ctx, it, "chat") }
-                Repo.send(other, t, f)
+                val f = Repo.upload(ctx, file, "chat")
                 text = ""
+                Repo.sendInChat(other, t, f).addOnFailureListener(fail)
             } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, errText(e)) }
             sending = false
         }
@@ -135,7 +156,18 @@ fun ChatScreen(other: String, me: UserProfile, nav: NavHostController) {
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (messages.isEmpty()) item { Empty("Mulai percakapan. Anda bisa mengirim gambar atau PDF.", Icons.Rounded.Forum) }
-            items(messages, key = { it.id }) { m -> Bubble(m, nav) }
+            items(messages, key = { it.m.id }) { cm ->
+                val st = if (cm.pending) MsgStatus.PENDING else chat?.statusOf(cm.m.at, other) ?: MsgStatus.TERKIRIM
+                Bubble(cm.m, st, nav)
+            }
+            if (sending) item {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StatusTicks(MsgStatus.PENDING, MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Mengunggah lampiran…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
         }
         Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -145,14 +177,14 @@ fun ChatScreen(other: String, me: UserProfile, nav: NavHostController) {
                     shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant, unfocusedContainerColor = MaterialTheme.colorScheme.background, focusedContainerColor = MaterialTheme.colorScheme.background),
                 )
-                FilledIconButton(enabled = !sending && ready, onClick = { send(null) }) { Icon(Icons.AutoMirrored.Rounded.Send, "Kirim") }
+                FilledIconButton(enabled = ready, onClick = { send(null) }) { Icon(Icons.AutoMirrored.Rounded.Send, "Kirim") }
             }
         }
     }
 }
 
 @Composable
-private fun Bubble(m: Message, nav: NavHostController) {
+private fun Bubble(m: Message, status: MsgStatus, nav: NavHostController) {
     val ctx = LocalContext.current
     val mine = m.from == Repo.uid
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -172,8 +204,27 @@ private fun Bubble(m: Message, nav: NavHostController) {
                     TextButton(onClick = { openUrl(ctx, f.url) }) { Text(f.name.ifBlank { "Buka file" }) }
                 }
                 if (m.projectId.isNotBlank()) TextButton(onClick = { nav.navigate(Routes.project(m.projectId)) }) { Text("Lihat proyek") }
-                Text(waktu(m.at), style = MaterialTheme.typography.labelSmall, color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.7f))
+                val faint = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.7f)
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(waktu(m.at), style = MaterialTheme.typography.labelSmall, color = faint)
+                    if (mine) StatusTicks(status, faint, readColor = ReadOnBlue)
+                }
             }
         }
     }
+}
+
+/** Warna centang "dibaca" di atas gelembung biru (kontras dengan latar biru). */
+private val ReadOnBlue = androidx.compose.ui.graphics.Color(0xFF7DF9FF)
+
+/** Ikon status pesan: jam (pending), ✓ terkirim, ✓✓ diterima, ✓✓ berwarna dibaca. */
+@Composable
+fun StatusTicks(s: MsgStatus, tint: androidx.compose.ui.graphics.Color, readColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary) {
+    val (icon, desc) = when (s) {
+        MsgStatus.PENDING -> Icons.Rounded.Schedule to "Menunggu dikirim"
+        MsgStatus.TERKIRIM -> Icons.Rounded.Done to "Terkirim"
+        MsgStatus.DITERIMA -> Icons.Rounded.DoneAll to "Diterima"
+        MsgStatus.DIBACA -> Icons.Rounded.DoneAll to "Dibaca"
+    }
+    Icon(icon, desc, tint = if (s == MsgStatus.DIBACA) readColor else tint, modifier = Modifier.size(16.dp))
 }

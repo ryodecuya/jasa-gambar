@@ -33,6 +33,15 @@ class PushService : FirebaseMessagingService() {
         val title = d["title"] ?: message.notification?.title ?: "JasaGambar"
         val body = d["body"] ?: message.notification?.body ?: return
         Push.show(this, title, body, d)
+        // Pesan sudah sampai ke HP ini: tandai "diterima" (centang dua abu-abu di pengirim).
+        val me = FirebaseAuth.getInstance().currentUser?.uid
+        val other = d["other"].orEmpty()
+        if (me != null && other.isNotBlank() && other != me) {
+            val id = listOf(me, other).sorted().joinToString("_")
+            runCatching {
+                FirebaseFirestore.getInstance().collection("chats").document(id).update("delivered.$me", System.currentTimeMillis())
+            }
+        }
     }
 }
 

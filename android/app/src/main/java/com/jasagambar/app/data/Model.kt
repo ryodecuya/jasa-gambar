@@ -202,11 +202,30 @@ data class Chat(
     val lastAt: Long = 0,
     val lastFrom: String = "",
     val read: Map<String, Long> = emptyMap(),
+    /** Kapan aplikasi tiap anggota terakhir menerima pesan (centang dua abu-abu). */
+    val delivered: Map<String, Long> = emptyMap(),
     val projectId: String = "",
 ) {
+    /** Ada pesan dari pihak lain yang belum sampai ke perangkat [uid]. */
+    fun undeliveredFor(uid: String): Boolean = lastFrom.isNotBlank() && lastFrom != uid && lastFrom != "system" &&
+        lastAt > maxOf(delivered[uid] ?: 0L, read[uid] ?: 0L)
+
+    /** Status pesan milik saya yang dikirim pada [at], dilihat dari sisi lawan bicara [other]. */
+    fun statusOf(at: Long, other: String): MsgStatus = when {
+        (read[other] ?: 0L) >= at -> MsgStatus.DIBACA
+        (delivered[other] ?: 0L) >= at -> MsgStatus.DITERIMA
+        else -> MsgStatus.TERKIRIM
+    }
+
     /** Ada pesan dari pihak lain yang belum dibuka oleh [uid]. */
     fun unreadFor(uid: String): Boolean = lastFrom.isNotBlank() && lastFrom != uid && lastAt > (read[uid] ?: 0L)
 }
+
+/** Status pesan seperti WhatsApp: jam (pending), ✓ terkirim, ✓✓ diterima, ✓✓ biru dibaca. */
+enum class MsgStatus { PENDING, TERKIRIM, DITERIMA, DIBACA }
+
+/** Pesan + apakah masih menunggu tersimpan di server (belum terkirim). */
+data class ChatMsg(val m: Message, val pending: Boolean)
 
 data class Message(
     @DocumentId val id: String = "",
