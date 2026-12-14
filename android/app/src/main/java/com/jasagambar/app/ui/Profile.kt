@@ -57,6 +57,9 @@ import androidx.navigation.NavHostController
 import coil3.compose.AsyncImage
 import com.jasagambar.app.data.Catalog
 import com.jasagambar.app.data.PortfolioItem
+import com.jasagambar.app.data.RatePackage
+import com.jasagambar.app.data.MAX_RATE_PACKAGES
+import androidx.compose.material.icons.rounded.Add
 import com.jasagambar.app.data.PrivateInfo
 import com.jasagambar.app.data.ROLE_PEKERJA
 import com.jasagambar.app.data.Repo
@@ -82,7 +85,15 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
     var discs by remember { mutableStateOf(p.disciplines) }
     var soft by remember { mutableStateOf(p.software) }
     var years by remember { mutableStateOf(if (p.years > 0) p.years.toString() else "") }
-    var rate by remember { mutableStateOf(if (p.rate > 0) p.rate.toString() else "") }
+    // Profil lama hanya punya satu tarif: dijadikan paket pertama.
+    val rates = remember {
+        androidx.compose.runtime.mutableStateListOf<RateDraft>().apply {
+            addAll(p.rates.map { RateDraft.of(it) }.ifEmpty { if (p.rate > 0) listOf(RateDraft(name = "Dasar", price = p.rate.toString())) else emptyList() })
+            if (isEmpty() && role == ROLE_PEKERJA) add(RateDraft(name = "Dasar"))
+        }
+    }
+    val pf = remember { androidx.compose.runtime.mutableStateListOf<PortfolioItem>().apply { addAll(p.portfolio) } }
+    var addPf by remember { mutableStateOf(false) }
     var certs by remember { mutableStateOf(p.certs) }
     var company by remember { mutableStateOf(p.company) }
     var field by remember { mutableStateOf(p.field) }
@@ -143,18 +154,29 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
             }
             Text("Software yang dikuasai", style = MaterialTheme.typography.labelLarge)
             MultiPick(Catalog.software, soft) { soft = it }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(years, { years = it.filter(Char::isDigit).take(2) }, label = { Text("Pengalaman (tahun)") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                OutlinedTextField(rate, { rate = it.filter(Char::isDigit).take(10) }, label = { Text("Tarif mulai (Rp/gambar)") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+            OutlinedTextField(years, { years = it.filter(Char::isDigit).take(2) }, label = { Text("Pengalaman (tahun)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+            Text("Paket tarif (maks $MAX_RATE_PACKAGES)", style = MaterialTheme.typography.labelLarge)
+            Text("Contoh: Dasar Rp 150.000/gambar, 1x revisi, 3 hari. Kosongkan semua paket bila tarif nego.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            rates.forEachIndexed { i, r ->
+                RateEditor(i, r, onChange = { rates[i] = it }, onRemove = { rates.removeAt(i) })
+            }
+            if (rates.size < MAX_RATE_PACKAGES) OutlinedButton(onClick = { rates.add(RateDraft(name = listOf("Dasar", "Standar", "Lengkap").getOrElse(rates.size) { "" })) }) {
+                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Tambah paket")
             }
             OutlinedTextField(certs, { certs = it }, label = { Text("Sertifikasi (SKK, K3, dll.)") }, modifier = Modifier.fillMaxWidth())
         } else {
             OutlinedTextField(company, { company = it }, label = { Text("Nama perusahaan") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(field, { field = it }, label = { Text("Bidang usaha") }, placeholder = { Text("Contoh: Kontraktor MEP gedung komersial") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
-        OutlinedTextField(city, { city = it }, label = { Text("Kota") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        CityField(city) { city = it }
         OutlinedTextField(phone, { phone = it.filter { c -> c.isDigit() || c == '+' }.take(16) }, label = { Text("Nomor HP / WhatsApp") }, supportingText = { Text("Tidak ditampilkan ke publik. Dipakai untuk tagihan rekber.") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true)
         OutlinedTextField(bio, { bio = it }, label = { Text(if (pekerja) "Tentang saya" else "Tentang perusahaan") }, modifier = Modifier.fillMaxWidth().height(130.dp))
+        if (pekerja) {
+            Text("Portofolio gambar", style = MaterialTheme.typography.labelLarge)
+            Text("Unggah contoh gambar (foto/PDF) yang pernah Anda buat. Tersimpan saat Anda menekan ${if (existing != null) "Simpan" else "Mulai"}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Portfolio(pf, onDelete = { pf.remove(it) })
+            OutlinedButton(onClick = { addPf = true }) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Tambah contoh gambar") }
+        }
 
         Button(
             enabled = !busy,
@@ -164,6 +186,9 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
                 if (name.isBlank()) { toast(ctx, "Isi nama lengkap."); return@Button }
                 if (!pekerja && company.isBlank()) { toast(ctx, "Isi nama perusahaan."); return@Button }
                 if (pekerja && cats.isEmpty()) { toast(ctx, "Pilih minimal satu bidang."); return@Button }
+                val packs = if (pekerja) rates.filter { !it.isBlank() } else emptyList()
+                if (packs.any { (it.price.toLongOrNull() ?: 0) <= 0 }) { toast(ctx, "Isi harga untuk setiap paket tarif, atau hapus paket yang kosong."); return@Button }
+                val ratePkgs = packs.mapIndexed { i, d -> d.toPackage(i) }
                 busy = true
                 scope.launch {
                     try {
@@ -173,10 +198,13 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
                             p.copy(
                                 role = role, photoUrl = photo, name = name.trim(), city = city.trim(), bio = bio.trim(),
                                 headline = headline.trim(), categories = cats, disciplines = discs, software = soft,
-                                years = years.toLongOrNull() ?: 0, rate = rate.toLongOrNull() ?: 0, certs = certs.trim(),
+                                years = years.toLongOrNull() ?: 0, rates = ratePkgs, rate = ratePkgs.minOfOrNull { it.price } ?: 0,
+                                portfolio = if (pekerja) pf.toList() else p.portfolio, certs = certs.trim(),
                                 company = company.trim(), field = field.trim(),
                             )
                         )
+                        // File portofolio yang dihapus di formulir ini ikut dihapus dari penyimpanan.
+                        p.portfolio.filter { it !in pf }.forEach { Repo.deleteFile(it.path) }
                         toast(ctx, "Profil tersimpan")
                         onDone()
                     } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, "Gagal menyimpan: ${errText(e)}") }
@@ -186,6 +214,70 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
         ) { Text(if (existing != null) "Simpan" else "Mulai") }
         if (existing == null) {
             TextButton(onClick = { scope.launch { signOut(ctx) } }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Batal dan keluar") }
+        }
+    }
+    if (addPf) AddPortfolioDialog(onClose = { addPf = false }) { pf.add(it) }
+}
+
+/** Isian paket tarif di formulir (teks mentah, dikonversi saat simpan). */
+data class RateDraft(val name: String = "", val price: String = "", val unit: String = "gambar", val revisions: String = "", val days: String = "", val desc: String = "") {
+    fun isBlank() = price.isBlank() && desc.isBlank() && revisions.isBlank() && days.isBlank()
+    fun toPackage(i: Int) = RatePackage(
+        name = name.trim().ifBlank { "Paket ${i + 1}" }, price = price.toLongOrNull() ?: 0, unit = unit.trim().ifBlank { "gambar" },
+        revisions = revisions.toLongOrNull() ?: 0, days = days.toLongOrNull() ?: 0, desc = desc.trim(),
+    )
+    companion object {
+        fun of(r: RatePackage) = RateDraft(r.name, r.price.takeIf { it > 0 }?.toString() ?: "", r.unit, r.revisions.toString(), r.days.takeIf { it > 0 }?.toString() ?: "", r.desc)
+    }
+}
+
+val RATE_UNITS = listOf("gambar", "lembar", "proyek", "m²", "jam")
+
+@Composable
+private fun RateEditor(i: Int, r: RateDraft, onChange: (RateDraft) -> Unit, onRemove: () -> Unit) {
+    val num = KeyboardOptions(keyboardType = KeyboardType.Number)
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Paket ${i + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = onRemove) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
+            }
+            OutlinedTextField(r.name, { onChange(r.copy(name = it.take(30))) }, label = { Text("Nama paket") }, placeholder = { Text("Dasar / Standar / Lengkap") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(r.price, { onChange(r.copy(price = it.filter(Char::isDigit).take(10))) }, label = { Text("Harga (Rp)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1.4f),
+                    supportingText = { r.price.toLongOrNull()?.let { Text(rupiah(it)) } })
+                Box(Modifier.weight(1f)) { Dropdown("Per", r.unit, RATE_UNITS) { onChange(r.copy(unit = it)) } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(r.revisions, { onChange(r.copy(revisions = it.filter(Char::isDigit).take(2))) }, label = { Text("Maks revisi (x)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
+                OutlinedTextField(r.days, { onChange(r.copy(days = it.filter(Char::isDigit).take(3))) }, label = { Text("Waktu (hari)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
+            }
+            OutlinedTextField(r.desc, { onChange(r.copy(desc = it.take(300))) }, label = { Text("Yang didapat") }, placeholder = { Text("Contoh: file DWG + PDF, gambar detail panel") }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Daftar paket tarif untuk profil publik. */
+@Composable
+fun RatePackages(p: UserProfile) {
+    val packs = p.rates.ifEmpty { if (p.rate > 0) listOf(RatePackage(name = "Tarif", price = p.rate)) else emptyList() }
+    if (packs.isEmpty()) { Text("Tarif nego. Diskusikan lewat chat.", style = MaterialTheme.typography.bodySmall); return }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        packs.forEach { r ->
+            AppCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(r.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text("${rupiah(r.price)}/${r.unit}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    }
+                    val meta = listOfNotNull(
+                        if (p.rates.isNotEmpty()) "Maks ${r.revisions}x revisi" else null,
+                        r.days.takeIf { it > 0 }?.let { "$it hari" },
+                    )
+                    if (meta.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { meta.forEach { Tag(it) } }
+                    if (r.desc.isNotBlank()) Text(r.desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
@@ -259,7 +351,7 @@ fun Account(me: UserProfile, nav: NavHostController) {
         Spacer(Modifier.height(30.dp))
     }
 
-    if (addPf) AddPortfolioDialog(me) { addPf = false }
+    if (addPf) AddPortfolioDialog(onClose = { addPf = false }) { Repo.addPortfolio(me, it) }
     if (askDelete) DeleteAccountDialog { askDelete = false }
 }
 
@@ -271,7 +363,7 @@ fun Portfolio(items: List<PortfolioItem>, onDelete: ((PortfolioItem) -> Unit)? =
         items.forEach { item ->
             AppCard(onClick = { openUrl(ctx, item.url) }, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (item.type.startsWith("image/")) {
+                    if (isImageFile(item.type, item.name)) {
                         AsyncImage(model = item.url, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.size(84.dp).clip(RoundedCornerShape(14.dp)))
                     } else {
                         Tag(item.name.substringAfterLast('.', "FILE").uppercase())
@@ -288,7 +380,7 @@ fun Portfolio(items: List<PortfolioItem>, onDelete: ((PortfolioItem) -> Unit)? =
 }
 
 @Composable
-private fun AddPortfolioDialog(me: UserProfile, onClose: () -> Unit) {
+private fun AddPortfolioDialog(onClose: () -> Unit, onAdded: suspend (PortfolioItem) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("") }
@@ -313,7 +405,7 @@ private fun AddPortfolioDialog(me: UserProfile, onClose: () -> Unit) {
                 scope.launch {
                     try {
                         val f = Repo.upload(ctx, uri!!, "portfolio")
-                        Repo.addPortfolio(me, PortfolioItem(f.url, f.path, f.name, f.type, title.trim(), desc.trim()))
+                        onAdded(PortfolioItem(f.url, f.path, f.name, f.type, title.trim(), desc.trim()))
                         onClose()
                     } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; toast(ctx, "Gagal: ${errText(e)}") }
                     busy = false
@@ -366,5 +458,12 @@ private fun DeleteAccountDialog(onClose: () -> Unit) {
 }
 
 /** Ringkasan tarif untuk kartu talenta. */
-fun rateText(p: UserProfile) = if (p.rate > 0) "Mulai ${rupiah(p.rate)}" else "Tarif nego"
+fun rateText(p: UserProfile): String {
+    val min = p.rates.minByOrNull { it.price }
+    return when {
+        min != null -> "Mulai ${rupiah(min.price)}/${min.unit}"
+        p.rate > 0 -> "Mulai ${rupiah(p.rate)}"
+        else -> "Tarif nego"
+    }
+}
 

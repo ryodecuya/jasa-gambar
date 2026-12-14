@@ -1,0 +1,514 @@
+Kab. Aceh Barat|Aceh
+Kab. Aceh Barat Daya|Aceh
+Kab. Aceh Besar|Aceh
+Kab. Aceh Jaya|Aceh
+Kab. Aceh Selatan|Aceh
+Kab. Aceh Singkil|Aceh
+Kab. Aceh Tamiang|Aceh
+Kab. Aceh Tengah|Aceh
+Kab. Aceh Tenggara|Aceh
+Kab. Aceh Timur|Aceh
+Kab. Aceh Utara|Aceh
+Kab. Agam|Sumatera Barat
+Kab. Alor|Nusa Tenggara Timur
+Kota Ambon|Maluku
+Kab. Asahan|Sumatera Utara
+Kab. Asmat|Papua Selatan
+Kab. Badung|Bali
+Kab. Balangan|Kalimantan Selatan
+Kota Balikpapan|Kalimantan Timur
+Kota Banda Aceh|Aceh
+Kota Bandar Lampung|Lampung
+Kab. Bandung|Jawa Barat
+Kota Bandung|Jawa Barat
+Kab. Bandung Barat|Jawa Barat
+Kab. Banggai|Sulawesi Tengah
+Kab. Banggai Kepulauan|Sulawesi Tengah
+Kab. Banggai Laut|Sulawesi Tengah
+Kab. Bangka|Kepulauan Bangka Belitung
+Kab. Bangka Barat|Kepulauan Bangka Belitung
+Kab. Bangka Selatan|Kepulauan Bangka Belitung
+Kab. Bangka Tengah|Kepulauan Bangka Belitung
+Kab. Bangkalan|Jawa Timur
+Kab. Bangli|Bali
+Kab. Banjar|Kalimantan Selatan
+Kota Banjar|Jawa Barat
+Kota Banjarbaru|Kalimantan Selatan
+Kota Banjarmasin|Kalimantan Selatan
+Kab. Banjarnegara|Jawa Tengah
+Kab. Bantaeng|Sulawesi Selatan
+Kab. Bantul|DI Yogyakarta
+Kab. Banyuasin|Sumatera Selatan
+Kab. Banyumas|Jawa Tengah
+Kab. Banyuwangi|Jawa Timur
+Kab. Barito Kuala|Kalimantan Selatan
+Kab. Barito Selatan|Kalimantan Tengah
+Kab. Barito Timur|Kalimantan Tengah
+Kab. Barito Utara|Kalimantan Tengah
+Kab. Barru|Sulawesi Selatan
+Kota Batam|Kepulauan Riau
+Kab. Batang|Jawa Tengah
+Kab. Batanghari|Jambi
+Kota Batu|Jawa Timur
+Kab. Batu Bara|Sumatera Utara
+Kota Bau Bau|Sulawesi Tenggara
+Kab. Bekasi|Jawa Barat
+Kota Bekasi|Jawa Barat
+Kab. Belitung|Kepulauan Bangka Belitung
+Kab. Belitung Timur|Kepulauan Bangka Belitung
+Kab. Belu|Nusa Tenggara Timur
+Kab. Bener Meriah|Aceh
+Kab. Bengkalis|Riau
+Kab. Bengkayang|Kalimantan Barat
+Kota Bengkulu|Bengkulu
+Kab. Bengkulu Selatan|Bengkulu
+Kab. Bengkulu Tengah|Bengkulu
+Kab. Bengkulu Utara|Bengkulu
+Kab. Berau|Kalimantan Timur
+Kab. Biak Numfor|Papua
+Kab. Bima|Nusa Tenggara Barat
+Kota Bima|Nusa Tenggara Barat
+Kota Binjai|Sumatera Utara
+Kab. Bintan|Kepulauan Riau
+Kab. Bireuen|Aceh
+Kota Bitung|Sulawesi Utara
+Kab. Blitar|Jawa Timur
+Kota Blitar|Jawa Timur
+Kab. Blora|Jawa Tengah
+Kab. Boalemo|Gorontalo
+Kab. Bogor|Jawa Barat
+Kota Bogor|Jawa Barat
+Kab. Bojonegoro|Jawa Timur
+Kab. Bolaang Mongondow|Sulawesi Utara
+Kab. Bolaang Mongondow Selatan|Sulawesi Utara
+Kab. Bolaang Mongondow Timur|Sulawesi Utara
+Kab. Bolaang Mongondow Utara|Sulawesi Utara
+Kab. Bombana|Sulawesi Tenggara
+Kab. Bondowoso|Jawa Timur
+Kab. Bone|Sulawesi Selatan
+Kab. Bone Bolango|Gorontalo
+Kota Bontang|Kalimantan Timur
+Kab. Boven Digoel|Papua Selatan
+Kab. Boyolali|Jawa Tengah
+Kab. Brebes|Jawa Tengah
+Kota Bukittinggi|Sumatera Barat
+Kab. Buleleng|Bali
+Kab. Bulukumba|Sulawesi Selatan
+Kab. Bulungan|Kalimantan Utara
+Kab. Bungo|Jambi
+Kab. Buol|Sulawesi Tengah
+Kab. Buru|Maluku
+Kab. Buru Selatan|Maluku
+Kab. Buton|Sulawesi Tenggara
+Kab. Buton Selatan|Sulawesi Tenggara
+Kab. Buton Tengah|Sulawesi Tenggara
+Kab. Buton Utara|Sulawesi Tenggara
+Kab. Ciamis|Jawa Barat
+Kab. Cianjur|Jawa Barat
+Kab. Cilacap|Jawa Tengah
+Kota Cilegon|Banten
+Kota Cimahi|Jawa Barat
+Kab. Cirebon|Jawa Barat
+Kota Cirebon|Jawa Barat
+Kab. Dairi|Sumatera Utara
+Kab. Deiyai|Papua Tengah
+Kab. Deli Serdang|Sumatera Utara
+Kab. Demak|Jawa Tengah
+Kota Denpasar|Bali
+Kota Depok|Jawa Barat
+Kab. Dharmasraya|Sumatera Barat
+Kab. Dogiyai|Papua Tengah
+Kab. Dompu|Nusa Tenggara Barat
+Kab. Donggala|Sulawesi Tengah
+Kota Dumai|Riau
+Kab. Empat Lawang|Sumatera Selatan
+Kab. Ende|Nusa Tenggara Timur
+Kab. Enrekang|Sulawesi Selatan
+Kab. Fak Fak|Papua Barat
+Kab. Flores Timur|Nusa Tenggara Timur
+Kab. Garut|Jawa Barat
+Kab. Gayo Lues|Aceh
+Kab. Gianyar|Bali
+Kab. Gorontalo|Gorontalo
+Kota Gorontalo|Gorontalo
+Kab. Gorontalo Utara|Gorontalo
+Kab. Gowa|Sulawesi Selatan
+Kab. Gresik|Jawa Timur
+Kab. Grobogan|Jawa Tengah
+Kab. Gunung Mas|Kalimantan Tengah
+Kab. Gunungkidul|DI Yogyakarta
+Kota Gunungsitoli|Sumatera Utara
+Kab. Halmahera Barat|Maluku Utara
+Kab. Halmahera Selatan|Maluku Utara
+Kab. Halmahera Tengah|Maluku Utara
+Kab. Halmahera Timur|Maluku Utara
+Kab. Halmahera Utara|Maluku Utara
+Kab. Hulu Sungai Selatan|Kalimantan Selatan
+Kab. Hulu Sungai Tengah|Kalimantan Selatan
+Kab. Hulu Sungai Utara|Kalimantan Selatan
+Kab. Humbang Hasundutan|Sumatera Utara
+Kab. Indragiri Hilir|Riau
+Kab. Indragiri Hulu|Riau
+Kab. Indramayu|Jawa Barat
+Kab. Intan Jaya|Papua Tengah
+Kota Jakarta Barat|DKI Jakarta
+Kota Jakarta Pusat|DKI Jakarta
+Kota Jakarta Selatan|DKI Jakarta
+Kota Jakarta Timur|DKI Jakarta
+Kota Jakarta Utara|DKI Jakarta
+Kota Jambi|Jambi
+Kab. Jayapura|Papua
+Kota Jayapura|Papua
+Kab. Jayawijaya|Papua Pegunungan
+Kab. Jember|Jawa Timur
+Kab. Jembrana|Bali
+Kab. Jeneponto|Sulawesi Selatan
+Kab. Jepara|Jawa Tengah
+Kab. Jombang|Jawa Timur
+Kab. Kaimana|Papua Barat
+Kab. Kampar|Riau
+Kab. Kapuas|Kalimantan Tengah
+Kab. Kapuas Hulu|Kalimantan Barat
+Kab. Karanganyar|Jawa Tengah
+Kab. Karangasem|Bali
+Kab. Karawang|Jawa Barat
+Kab. Karimun|Kepulauan Riau
+Kab. Karo|Sumatera Utara
+Kab. Katingan|Kalimantan Tengah
+Kab. Kaur|Bengkulu
+Kab. Kayong Utara|Kalimantan Barat
+Kab. Kebumen|Jawa Tengah
+Kab. Kediri|Jawa Timur
+Kota Kediri|Jawa Timur
+Kab. Keerom|Papua
+Kab. Kendal|Jawa Tengah
+Kota Kendari|Sulawesi Tenggara
+Kab. Kep. Siau Tagulandang Biaro|Sulawesi Utara
+Kab. Kepahiang|Bengkulu
+Kab. Kepulauan Anambas|Kepulauan Riau
+Kab. Kepulauan Aru|Maluku
+Kab. Kepulauan Mentawai|Sumatera Barat
+Kab. Kepulauan Meranti|Riau
+Kab. Kepulauan Sangihe|Sulawesi Utara
+Kab. Kepulauan Selayar|Sulawesi Selatan
+Kab. Kepulauan Seribu|DKI Jakarta
+Kab. Kepulauan Sula|Maluku Utara
+Kab. Kepulauan Talaud|Sulawesi Utara
+Kab. Kepulauan Tanimbar|Maluku
+Kab. Kepulauan Yapen|Papua
+Kab. Kerinci|Jambi
+Kab. Ketapang|Kalimantan Barat
+Kab. Klaten|Jawa Tengah
+Kab. Klungkung|Bali
+Kab. Kolaka|Sulawesi Tenggara
+Kab. Kolaka Timur|Sulawesi Tenggara
+Kab. Kolaka Utara|Sulawesi Tenggara
+Kab. Konawe|Sulawesi Tenggara
+Kab. Konawe Kepulauan|Sulawesi Tenggara
+Kab. Konawe Selatan|Sulawesi Tenggara
+Kab. Konawe Utara|Sulawesi Tenggara
+Kab. Kotabaru|Kalimantan Selatan
+Kota Kotamobagu|Sulawesi Utara
+Kab. Kotawaringin Barat|Kalimantan Tengah
+Kab. Kotawaringin Timur|Kalimantan Tengah
+Kab. Kuantan Singingi|Riau
+Kab. Kubu Raya|Kalimantan Barat
+Kab. Kudus|Jawa Tengah
+Kab. Kulon Progo|DI Yogyakarta
+Kab. Kuningan|Jawa Barat
+Kab. Kupang|Nusa Tenggara Timur
+Kota Kupang|Nusa Tenggara Timur
+Kab. Kutai Barat|Kalimantan Timur
+Kab. Kutai Kartanegara|Kalimantan Timur
+Kab. Kutai Timur|Kalimantan Timur
+Kab. Labuhanbatu|Sumatera Utara
+Kab. Labuhanbatu Selatan|Sumatera Utara
+Kab. Labuhanbatu Utara|Sumatera Utara
+Kab. Lahat|Sumatera Selatan
+Kab. Lamandau|Kalimantan Tengah
+Kab. Lamongan|Jawa Timur
+Kab. Lampung Barat|Lampung
+Kab. Lampung Selatan|Lampung
+Kab. Lampung Tengah|Lampung
+Kab. Lampung Timur|Lampung
+Kab. Lampung Utara|Lampung
+Kab. Landak|Kalimantan Barat
+Kab. Langkat|Sumatera Utara
+Kota Langsa|Aceh
+Kab. Lanny Jaya|Papua Pegunungan
+Kab. Lebak|Banten
+Kab. Lebong|Bengkulu
+Kab. Lembata|Nusa Tenggara Timur
+Kota Lhokseumawe|Aceh
+Kab. Lima Puluh Kota|Sumatera Barat
+Kab. Lingga|Kepulauan Riau
+Kab. Lombok Barat|Nusa Tenggara Barat
+Kab. Lombok Tengah|Nusa Tenggara Barat
+Kab. Lombok Timur|Nusa Tenggara Barat
+Kab. Lombok Utara|Nusa Tenggara Barat
+Kota Lubuk Linggau|Sumatera Selatan
+Kab. Lumajang|Jawa Timur
+Kab. Luwu|Sulawesi Selatan
+Kab. Luwu Timur|Sulawesi Selatan
+Kab. Luwu Utara|Sulawesi Selatan
+Kab. Madiun|Jawa Timur
+Kota Madiun|Jawa Timur
+Kab. Magelang|Jawa Tengah
+Kota Magelang|Jawa Tengah
+Kab. Magetan|Jawa Timur
+Kab. Mahakam Ulu|Kalimantan Timur
+Kab. Majalengka|Jawa Barat
+Kab. Majene|Sulawesi Barat
+Kota Makassar|Sulawesi Selatan
+Kab. Malaka|Nusa Tenggara Timur
+Kab. Malang|Jawa Timur
+Kota Malang|Jawa Timur
+Kab. Malinau|Kalimantan Utara
+Kab. Maluku Barat Daya|Maluku
+Kab. Maluku Tengah|Maluku
+Kab. Maluku Tenggara|Maluku
+Kab. Mamasa|Sulawesi Barat
+Kab. Mamberamo Raya|Papua
+Kab. Mamberamo Tengah|Papua Pegunungan
+Kab. Mamuju|Sulawesi Barat
+Kab. Mamuju Tengah|Sulawesi Barat
+Kota Manado|Sulawesi Utara
+Kab. Mandailing Natal|Sumatera Utara
+Kab. Manggarai|Nusa Tenggara Timur
+Kab. Manggarai Barat|Nusa Tenggara Timur
+Kab. Manggarai Timur|Nusa Tenggara Timur
+Kab. Manokwari|Papua Barat
+Kab. Manokwari Selatan|Papua Barat
+Kab. Mappi|Papua Selatan
+Kab. Maros|Sulawesi Selatan
+Kota Mataram|Nusa Tenggara Barat
+Kab. Maybrat|Papua Barat Daya
+Kota Medan|Sumatera Utara
+Kab. Melawi|Kalimantan Barat
+Kab. Mempawah|Kalimantan Barat
+Kab. Merangin|Jambi
+Kab. Merauke|Papua Selatan
+Kab. Mesuji|Lampung
+Kota Metro|Lampung
+Kab. Mimika|Papua Tengah
+Kab. Minahasa|Sulawesi Utara
+Kab. Minahasa Selatan|Sulawesi Utara
+Kab. Minahasa Tenggara|Sulawesi Utara
+Kab. Minahasa Utara|Sulawesi Utara
+Kab. Mojokerto|Jawa Timur
+Kota Mojokerto|Jawa Timur
+Kab. Morowali|Sulawesi Tengah
+Kab. Morowali Utara|Sulawesi Tengah
+Kab. Muara Enim|Sumatera Selatan
+Kab. Muaro Jambi|Jambi
+Kab. Mukomuko|Bengkulu
+Kab. Muna|Sulawesi Tenggara
+Kab. Muna Barat|Sulawesi Tenggara
+Kab. Murung Raya|Kalimantan Tengah
+Kab. Musi Banyuasin|Sumatera Selatan
+Kab. Musi Rawas|Sumatera Selatan
+Kab. Musi Rawas Utara|Sumatera Selatan
+Kab. Nabire|Papua Tengah
+Kab. Nagan Raya|Aceh
+Kab. Nagekeo|Nusa Tenggara Timur
+Kab. Natuna|Kepulauan Riau
+Kab. Nduga|Papua Pegunungan
+Kab. Ngada|Nusa Tenggara Timur
+Kab. Nganjuk|Jawa Timur
+Kab. Ngawi|Jawa Timur
+Kab. Nias|Sumatera Utara
+Kab. Nias Barat|Sumatera Utara
+Kab. Nias Selatan|Sumatera Utara
+Kab. Nias Utara|Sumatera Utara
+Kab. Nunukan|Kalimantan Utara
+Kab. Ogan Ilir|Sumatera Selatan
+Kab. Ogan Komering Ilir|Sumatera Selatan
+Kab. Ogan Komering Ulu|Sumatera Selatan
+Kab. Ogan Komering Ulu Selatan|Sumatera Selatan
+Kab. Ogan Komering Ulu Timur|Sumatera Selatan
+Kab. Pacitan|Jawa Timur
+Kota Padang|Sumatera Barat
+Kab. Padang Lawas|Sumatera Utara
+Kab. Padang Lawas Utara|Sumatera Utara
+Kota Padang Panjang|Sumatera Barat
+Kab. Padang Pariaman|Sumatera Barat
+Kota Padangsidimpuan|Sumatera Utara
+Kota Pagar Alam|Sumatera Selatan
+Kab. Pakpak Bharat|Sumatera Utara
+Kota Palangkaraya|Kalimantan Tengah
+Kota Palembang|Sumatera Selatan
+Kota Palopo|Sulawesi Selatan
+Kota Palu|Sulawesi Tengah
+Kab. Pamekasan|Jawa Timur
+Kab. Pandeglang|Banten
+Kab. Pangandaran|Jawa Barat
+Kab. Pangkajene dan Kepulauan|Sulawesi Selatan
+Kota Pangkal Pinang|Kepulauan Bangka Belitung
+Kab. Paniai|Papua Tengah
+Kota Parepare|Sulawesi Selatan
+Kota Pariaman|Sumatera Barat
+Kab. Parigi Moutong|Sulawesi Tengah
+Kab. Pasaman|Sumatera Barat
+Kab. Pasaman Barat|Sumatera Barat
+Kab. Pasangkayu|Sulawesi Barat
+Kab. Paser|Kalimantan Timur
+Kab. Pasuruan|Jawa Timur
+Kota Pasuruan|Jawa Timur
+Kab. Pati|Jawa Tengah
+Kota Payakumbuh|Sumatera Barat
+Kab. Pegunungan Arfak|Papua Barat
+Kab. Pegunungan Bintang|Papua Pegunungan
+Kab. Pekalongan|Jawa Tengah
+Kota Pekalongan|Jawa Tengah
+Kota Pekanbaru|Riau
+Kab. Pelalawan|Riau
+Kab. Pemalang|Jawa Tengah
+Kota Pematangsiantar|Sumatera Utara
+Kab. Penajam Paser Utara|Kalimantan Timur
+Kab. Penukal Abab Lematang Ilir|Sumatera Selatan
+Kab. Pesawaran|Lampung
+Kab. Pesisir Barat|Lampung
+Kab. Pesisir Selatan|Sumatera Barat
+Kab. Pidie|Aceh
+Kab. Pidie Jaya|Aceh
+Kab. Pinrang|Sulawesi Selatan
+Kab. Pohuwato|Gorontalo
+Kab. Polewali Mandar|Sulawesi Barat
+Kab. Ponorogo|Jawa Timur
+Kota Pontianak|Kalimantan Barat
+Kab. Poso|Sulawesi Tengah
+Kota Prabumulih|Sumatera Selatan
+Kab. Pringsewu|Lampung
+Kab. Probolinggo|Jawa Timur
+Kota Probolinggo|Jawa Timur
+Kab. Pulang Pisau|Kalimantan Tengah
+Kab. Pulau Morotai|Maluku Utara
+Kab. Pulau Taliabu|Maluku Utara
+Kab. Puncak|Papua Tengah
+Kab. Puncak Jaya|Papua Tengah
+Kab. Purbalingga|Jawa Tengah
+Kab. Purwakarta|Jawa Barat
+Kab. Purworejo|Jawa Tengah
+Kab. Raja Ampat|Papua Barat Daya
+Kab. Rejang Lebong|Bengkulu
+Kab. Rembang|Jawa Tengah
+Kab. Rokan Hilir|Riau
+Kab. Rokan Hulu|Riau
+Kab. Rote Ndao|Nusa Tenggara Timur
+Kota Sabang|Aceh
+Kab. Sabu Raijua|Nusa Tenggara Timur
+Kota Salatiga|Jawa Tengah
+Kota Samarinda|Kalimantan Timur
+Kab. Sambas|Kalimantan Barat
+Kab. Samosir|Sumatera Utara
+Kab. Sampang|Jawa Timur
+Kab. Sanggau|Kalimantan Barat
+Kab. Sarmi|Papua
+Kab. Sarolangun|Jambi
+Kota Sawahlunto|Sumatera Barat
+Kab. Sekadau|Kalimantan Barat
+Kab. Seluma|Bengkulu
+Kab. Semarang|Jawa Tengah
+Kota Semarang|Jawa Tengah
+Kab. Seram Bagian Barat|Maluku
+Kab. Seram Bagian Timur|Maluku
+Kab. Serang|Banten
+Kota Serang|Banten
+Kab. Serdang Bedagai|Sumatera Utara
+Kab. Seruyan|Kalimantan Tengah
+Kab. Siak|Riau
+Kota Sibolga|Sumatera Utara
+Kab. Sidenreng Rappang|Sulawesi Selatan
+Kab. Sidoarjo|Jawa Timur
+Kab. Sigi|Sulawesi Tengah
+Kab. Sijunjung|Sumatera Barat
+Kab. Sikka|Nusa Tenggara Timur
+Kab. Simalungun|Sumatera Utara
+Kab. Simeulue|Aceh
+Kota Singkawang|Kalimantan Barat
+Kab. Sinjai|Sulawesi Selatan
+Kab. Sintang|Kalimantan Barat
+Kab. Situbondo|Jawa Timur
+Kab. Sleman|DI Yogyakarta
+Kab. Solok|Sumatera Barat
+Kota Solok|Sumatera Barat
+Kab. Solok Selatan|Sumatera Barat
+Kab. Soppeng|Sulawesi Selatan
+Kab. Sorong|Papua Barat Daya
+Kota Sorong|Papua Barat Daya
+Kab. Sorong Selatan|Papua Barat Daya
+Kab. Sragen|Jawa Tengah
+Kab. Subang|Jawa Barat
+Kota Subulussalam|Aceh
+Kab. Sukabumi|Jawa Barat
+Kota Sukabumi|Jawa Barat
+Kab. Sukamara|Kalimantan Tengah
+Kab. Sukoharjo|Jawa Tengah
+Kab. Sumba Barat|Nusa Tenggara Timur
+Kab. Sumba Barat Daya|Nusa Tenggara Timur
+Kab. Sumba Tengah|Nusa Tenggara Timur
+Kab. Sumba Timur|Nusa Tenggara Timur
+Kab. Sumbawa|Nusa Tenggara Barat
+Kab. Sumbawa Barat|Nusa Tenggara Barat
+Kab. Sumedang|Jawa Barat
+Kab. Sumenep|Jawa Timur
+Kota Sungai Penuh|Jambi
+Kab. Supiori|Papua
+Kota Surabaya|Jawa Timur
+Kota Surakarta|Jawa Tengah
+Kab. Tabalong|Kalimantan Selatan
+Kab. Tabanan|Bali
+Kab. Takalar|Sulawesi Selatan
+Kab. Tambrauw|Papua Barat Daya
+Kab. Tana Tidung|Kalimantan Utara
+Kab. Tana Toraja|Sulawesi Selatan
+Kab. Tanah Bumbu|Kalimantan Selatan
+Kab. Tanah Datar|Sumatera Barat
+Kab. Tanah Laut|Kalimantan Selatan
+Kab. Tangerang|Banten
+Kota Tangerang|Banten
+Kota Tangerang Selatan|Banten
+Kab. Tanggamus|Lampung
+Kab. Tanjung Jabung Barat|Jambi
+Kab. Tanjung Jabung Timur|Jambi
+Kota Tanjung Pinang|Kepulauan Riau
+Kota Tanjungbalai|Sumatera Utara
+Kab. Tapanuli Selatan|Sumatera Utara
+Kab. Tapanuli Tengah|Sumatera Utara
+Kab. Tapanuli Utara|Sumatera Utara
+Kab. Tapin|Kalimantan Selatan
+Kota Tarakan|Kalimantan Utara
+Kab. Tasikmalaya|Jawa Barat
+Kota Tasikmalaya|Jawa Barat
+Kota Tebing Tinggi|Sumatera Utara
+Kab. Tebo|Jambi
+Kab. Tegal|Jawa Tengah
+Kota Tegal|Jawa Tengah
+Kab. Teluk Bintuni|Papua Barat
+Kab. Teluk Wondama|Papua Barat
+Kab. Temanggung|Jawa Tengah
+Kota Ternate|Maluku Utara
+Kota Tidore Kepulauan|Maluku Utara
+Kab. Timor Tengah Selatan|Nusa Tenggara Timur
+Kab. Timor Tengah Utara|Nusa Tenggara Timur
+Kab. Toba|Sumatera Utara
+Kab. Tojo Una Una|Sulawesi Tengah
+Kab. Toli-Toli|Sulawesi Tengah
+Kab. Tolikara|Papua Pegunungan
+Kota Tomohon|Sulawesi Utara
+Kab. Toraja Utara|Sulawesi Selatan
+Kab. Trenggalek|Jawa Timur
+Kota Tual|Maluku
+Kab. Tuban|Jawa Timur
+Kab. Tulang Bawang|Lampung
+Kab. Tulang Bawang Barat|Lampung
+Kab. Tulungagung|Jawa Timur
+Kab. Wajo|Sulawesi Selatan
+Kab. Wakatobi|Sulawesi Tenggara
+Kab. Waropen|Papua
+Kab. Way Kanan|Lampung
+Kab. Wonogiri|Jawa Tengah
+Kab. Wonosobo|Jawa Tengah
+Kab. Yahukimo|Papua Pegunungan
+Kab. Yalimo|Papua Pegunungan
+Kota Yogyakarta|DI Yogyakarta

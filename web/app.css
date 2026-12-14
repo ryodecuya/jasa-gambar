@@ -114,3 +114,8 @@ section.sec{padding:30px 0}
 @keyframes sk{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){.skel{animation:none}.btn{transition:none}}
 .av.mini{width:28px;height:28px;border-radius:9px;font-size:12px}
+
+.packs{display:flex;flex-direction:column;gap:10px;margin:8px 0 14px}
+.pack{border:1px solid var(--line);border-radius:14px;padding:12px;background:#FAFBFE}
+.pack .price{font-size:17px}.pack small{font-size:12px;font-weight:500;color:#5B6478}
+.pack .meta{margin-top:4px}.pdesc{font-size:13px;margin-top:6px;color:#33405A}

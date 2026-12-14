@@ -12,6 +12,18 @@ data class FileRef(
     val type: String = "",
 )
 
+/** Paket tarif pekerja, misalnya "Dasar: Rp 150.000/gambar, 1x revisi, 3 hari". */
+data class RatePackage(
+    val name: String = "",
+    val price: Long = 0,
+    val unit: String = "gambar",
+    val revisions: Long = 0,
+    val days: Long = 0,
+    val desc: String = "",
+)
+
+const val MAX_RATE_PACKAGES = 3
+
 data class PortfolioItem(
     val url: String = "",
     val path: String = "",
@@ -35,6 +47,8 @@ data class UserProfile(
     val software: List<String> = emptyList(),
     val years: Long = 0,
     val rate: Long = 0,
+    /** Paket tarif (maks 3). [rate] diisi otomatis dengan harga paket termurah agar filter/urutan lama tetap jalan. */
+    val rates: List<RatePackage> = emptyList(),
     val certs: String = "",
     val portfolio: List<PortfolioItem> = emptyList(),
     // pemberi kerja

@@ -41,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavHostController
 import com.jasagambar.app.data.Catalog
 import com.jasagambar.app.data.ROLE_PEMBERI
@@ -63,6 +65,7 @@ fun TalentList(nav: NavHostController) {
     var rate by remember { mutableStateOf(RATE_RANGES.first()) }
     var withPf by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(TALENT_SORTS.first()) }
+    var grid by rememberGridView("talenta")
     val discOptions = listOf("Semua disiplin") + (if (cat.isBlank()) Catalog.disciplines.values.flatten() else Catalog.disciplines[cat].orEmpty())
     val cityOptions = listOf("Semua kota") + all.orEmpty().map { it.city.trim() }.filter { it.isNotBlank() }
         .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
@@ -107,12 +110,11 @@ fun TalentList(nav: NavHostController) {
                 if (filtered) ResetPill { disc = ""; soft = ""; city = ""; exp = EXPERIENCE.first(); rate = RATE_RANGES.first(); withPf = false; sort = TALENT_SORTS.first() }
             }
         }
-        if (all != null && all!!.isNotEmpty()) item {
-            Text("${list.size} pekerja", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-        }
+        if (all != null && all!!.isNotEmpty()) item { CountViewRow("${list.size} pekerja", grid) { grid = it } }
         when {
             all == null -> item { Empty("Memuat pekerja…", Icons.Rounded.HourglassTop) }
             list.isEmpty() -> item { Empty("Belum ada pekerja yang cocok.", Icons.Rounded.PersonSearch) }
+            grid -> items(list.chunked(2), key = { r -> r.joinToString { it.id } }) { r -> GridRow(r) { p -> TalentGridCard(p) { nav.navigate(Routes.talent(p.id)) } } }
             else -> items(list, key = { it.id }) { p -> Box(Modifier.padding(horizontal = 16.dp)) { TalentCard(p) { nav.navigate(Routes.talent(p.id)) } } }
         }
     }
@@ -129,7 +131,8 @@ fun TalentCard(p: UserProfile, onClick: () -> Unit) {
                     Text(p.headline.ifBlank { "Drafter / engineer" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(rateText(p), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text(rateText(p), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (p.rates.size > 1) Text("${p.rates.size} paket", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Tags(p.categories + p.disciplines + p.software.take(3))
@@ -138,6 +141,22 @@ fun TalentCard(p: UserProfile, onClick: () -> Unit) {
                 Meta(Icons.Rounded.WorkspacePremium, "${p.years} th pengalaman")
                 Meta(Icons.Rounded.Collections, "${p.portfolio.size} portofolio")
             }
+        }
+    }
+}
+
+/** Kartu ringkas untuk tampilan grid (2 kolom). */
+@Composable
+fun TalentGridCard(p: UserProfile, onClick: () -> Unit) {
+    AppCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ProfileAvatar(p, 60)
+            Text(p.shownName(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(p.headline.ifBlank { "Drafter / engineer" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(rateText(p).removePrefix("Mulai "), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, maxLines = 1)
+            Meta(Icons.Rounded.LocationOn, p.city.ifBlank { "-" })
+            Meta(Icons.Rounded.WorkspacePremium, "${p.years} th · ${p.portfolio.size} portofolio")
         }
     }
 }
@@ -169,6 +188,7 @@ fun TalentDetail(id: String, me: UserProfile, nav: NavHostController) {
             Section("Bidang, disiplin, software") { Tags(t.categories + t.disciplines + t.software) }
             if (t.certs.isNotBlank()) Section("Sertifikasi") { Text(t.certs) }
             Section("Tentang") { Text(t.bio.ifBlank { "-" }) }
+            Section("Paket tarif") { RatePackages(t) }
             Section("Portofolio gambar") { Portfolio(t.portfolio) }
             if (id != Repo.uid) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 16.dp)) {

@@ -342,6 +342,11 @@ object Repo {
         db.collection("users").document(uid).update("portfolio", FieldValue.arrayUnion(item), "updatedAt", System.currentTimeMillis()).await()
     }
 
+    /** Hapus file di Storage (abaikan bila sudah tidak ada). */
+    suspend fun deleteFile(path: String) {
+        runCatching { if (path.isNotBlank()) storage.reference.child(path).delete().await() }
+    }
+
     suspend fun removePortfolio(item: PortfolioItem) {
         db.collection("users").document(uid).update("portfolio", FieldValue.arrayRemove(item)).await()
         runCatching { if (item.path.isNotBlank()) storage.reference.child(item.path).delete().await() }

@@ -36,16 +36,16 @@ const SAMPLE = {
       scope: "Gudang 30 x 60 m. Hitungan sudah ada, butuh gambar detail penulangan pelat, balok, dan kolom.", files: [] },
   ],
   talents: [
-    { id: "contoh-t1", role: "pekerja", name: "Andi Prasetyo", headline: "Drafter elektrikal, spesialis panel", categories: ["MEP"], disciplines: ["Elektrikal"], software: ["AutoCAD", "ETAP"], years: 7, rate: 350000, city: "Bekasi", bio: "Berpengalaman membuat shop drawing panel dan instalasi listrik gedung bertingkat.", certs: "SKK Teknik Tenaga Listrik", portfolio: [] },
-    { id: "contoh-t2", role: "pekerja", name: "Siti Rahmawati", headline: "Engineer plumbing dan fire protection", categories: ["MEP"], disciplines: ["Plumbing", "Fire protection"], software: ["AutoCAD", "Revit"], years: 5, rate: 300000, city: "Surabaya", bio: "", portfolio: [] },
-    { id: "contoh-t3", role: "pekerja", name: "Dimas Saputra", headline: "Arsitek, gambar kerja dan rendering", categories: ["Arsitektur"], disciplines: ["Gambar kerja", "Rendering 3D"], software: ["ArchiCAD", "Lumion"], years: 6, rate: 400000, city: "Yogyakarta", bio: "", portfolio: [] },
-    { id: "contoh-t4", role: "pekerja", name: "Rudi Hartono", headline: "Engineer struktur beton dan baja", categories: ["Struktur"], disciplines: ["Beton bertulang", "Baja"], software: ["ETABS", "SAP2000", "Tekla"], years: 10, rate: 600000, city: "Medan", bio: "", portfolio: [] },
+    { id: "contoh-t1", role: "pekerja", name: "Andi Prasetyo", headline: "Drafter elektrikal, spesialis panel", categories: ["MEP"], disciplines: ["Elektrikal"], software: ["AutoCAD", "ETAP"], years: 7, rate: 350000, rates: [{ name: "Dasar", price: 350000, unit: "gambar", revisions: 1, days: 3, desc: "SLD atau layout panel, file PDF" }, { name: "Standar", price: 500000, unit: "gambar", revisions: 2, days: 4, desc: "DWG + PDF, termasuk detail" }, { name: "Lengkap", price: 750000, unit: "gambar", revisions: 3, days: 5, desc: "DWG + PDF + daftar material" }], city: "Kota Bekasi", bio: "Berpengalaman membuat shop drawing panel dan instalasi listrik gedung bertingkat.", certs: "SKK Teknik Tenaga Listrik", portfolio: [] },
+    { id: "contoh-t2", role: "pekerja", name: "Siti Rahmawati", headline: "Engineer plumbing dan fire protection", categories: ["MEP"], disciplines: ["Plumbing", "Fire protection"], software: ["AutoCAD", "Revit"], years: 5, rate: 300000, city: "Kota Surabaya", bio: "", portfolio: [] },
+    { id: "contoh-t3", role: "pekerja", name: "Dimas Saputra", headline: "Arsitek, gambar kerja dan rendering", categories: ["Arsitektur"], disciplines: ["Gambar kerja", "Rendering 3D"], software: ["ArchiCAD", "Lumion"], years: 6, rate: 400000, city: "Kota Yogyakarta", bio: "", portfolio: [] },
+    { id: "contoh-t4", role: "pekerja", name: "Rudi Hartono", headline: "Engineer struktur beton dan baja", categories: ["Struktur"], disciplines: ["Beton bertulang", "Baja"], software: ["ETABS", "SAP2000", "Tekla"], years: 10, rate: 600000, city: "Kota Medan", bio: "", portfolio: [] },
   ],
   owners: {
     "contoh-p1": { role: "pemberi", name: "Budi", company: "PT Sinar Teknik", field: "Kontraktor MEP", city: "Jakarta" },
     "contoh-p2": { role: "pemberi", name: "Rina", company: "CV Tirta Bangun", field: "Kontraktor umum", city: "Bandung" },
     "contoh-p3": { role: "pemberi", name: "Agus", company: "Griya Karya", field: "Developer", city: "Semarang" },
-    "contoh-p4": { role: "pemberi", name: "Hendra", company: "PT Kokoh Abadi", field: "Kontraktor sipil", city: "Medan" },
+    "contoh-p4": { role: "pemberi", name: "Hendra", company: "PT Kokoh Abadi", field: "Kontraktor sipil", city: "Kota Medan" },
   },
 };
 
@@ -113,7 +113,7 @@ function talentCard(t) {
   return `<a class="card" href="#/pekerja/${encodeURIComponent(t.id)}">
     <div class="row">${avatar(t.photoUrl, t.name)}<div class="sp"><h3>${esc(t.name || "Pekerja")}</h3><div class="meta">${esc(t.headline || "Drafter / engineer")}</div></div></div>
     <div class="tags">${[...(t.categories || []), ...(t.software || []).slice(0, 4)].map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>
-    <div class="meta"><span>${ms("location_on")}${esc(t.city || "-")}</span><span>${ms("workspace_premium")}<b>${Number(t.years) || 0}</b> th</span><span class="sp"></span><span class="price" style="font-size:15px">${t.rate > 0 ? "Mulai " + rp(t.rate) : "Tarif nego"}</span></div>
+    <div class="meta"><span>${ms("location_on")}${esc(t.city || "-")}</span><span>${ms("workspace_premium")}<b>${Number(t.years) || 0}</b> th</span><span class="sp"></span><span class="price" style="font-size:15px">${rateText(t)}</span></div>
   </a>`;
 }
 
@@ -208,6 +208,18 @@ async function projectDetail(id) {
   </div>`;
 }
 
+// Paket tarif (maks 3). Profil lama hanya punya satu angka "rate".
+function rates(t) {
+  const r = (Array.isArray(t.rates) ? t.rates : []).filter((x) => Number(x.price) > 0).slice(0, 3);
+  return r.length ? r : Number(t.rate) > 0 ? [{ name: "Tarif", price: Number(t.rate), unit: "gambar" }] : [];
+}
+function rateText(t) {
+  const r = rates(t);
+  if (!r.length) return "Tarif nego";
+  const min = r.reduce((a, b) => (Number(b.price) < Number(a.price) ? b : a));
+  return "Mulai " + rp(min.price) + "/" + esc(min.unit || "gambar");
+}
+
 async function talentDetail(id) {
   loadingDetail();
   let t = null;
@@ -215,6 +227,7 @@ async function talentDetail(id) {
   if (!t || t.role !== "pekerja" || t.test) return notFound("Pekerja");
   document.title = `${t.name} · JasaGambar`;
   const pf = (t.portfolio || []).filter((x) => safeUrl(x.url));
+  const packs = rates(t);
   view.innerHTML = `
   <div class="dhero"><div class="wrap">
     <a class="back" href="#/pekerja">${ms("chevron_left")}Pekerja</a>
@@ -238,7 +251,9 @@ async function talentDetail(id) {
     </div>
     <aside class="side">
       <div class="card">
-        <div class="meta">Tarif mulai</div><div class="price" style="font-size:26px">${t.rate > 0 ? rp(t.rate) : "Nego"}</div>
+        ${packs.length ? `<div class="meta">Paket tarif</div><div class="packs">${packs.map((r) => `<div class="pack"><div class="row"><b class="sp">${esc(r.name || "Paket")}</b><span class="price">${rp(r.price)}<small>/${esc(r.unit || "gambar")}</small></span></div>
+          <div class="meta">${[t.rates && t.rates.length ? `Maks ${Number(r.revisions) || 0}x revisi` : "", Number(r.days) > 0 ? `${Number(r.days)} hari` : ""].filter(Boolean).join(" · ")}</div>${r.desc ? `<div class="pdesc">${esc(r.desc)}</div>` : ""}</div>`).join("")}</div>`
+          : `<div class="meta">Tarif</div><div class="price" style="font-size:26px">Nego</div>`}
         <button class="btn pri block" data-app="Pasang proyek di aplikasi JasaGambar, lalu pekerja ini bisa mengirim penawaran. Masuk cukup dengan akun Google.">${ms("add_circle")}Pasang proyek</button>
         <button class="btn block" data-share>${ms("share")}Bagikan profil</button>
       </div>

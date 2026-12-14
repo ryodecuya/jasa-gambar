@@ -87,6 +87,7 @@ fun ProjectList(me: UserProfile, nav: NavHostController) {
     var type by remember { mutableStateOf("") }
     var budget by remember { mutableStateOf(BUDGET_RANGES.first()) }
     var sort by remember { mutableStateOf(PROJECT_SORTS.first()) }
+    var grid by rememberGridView("proyek")
     val discOptions = listOf("Semua disiplin") + (if (cat.isBlank()) Catalog.disciplines.values.flatten() else Catalog.disciplines[cat].orEmpty())
     val typeOptions = listOf("Semua jenis") + (if (cat.isBlank()) Catalog.jobTypes.values.flatten() else Catalog.jobTypes[cat].orEmpty()).distinct()
     val filtered = disc.isNotBlank() || type.isNotBlank() || budget != BUDGET_RANGES.first() || sort != PROJECT_SORTS.first()
@@ -128,9 +129,7 @@ fun ProjectList(me: UserProfile, nav: NavHostController) {
                     if (filtered) ResetPill { disc = ""; type = ""; budget = BUDGET_RANGES.first(); sort = PROJECT_SORTS.first() }
                 }
             }
-            if (all != null && all!!.isNotEmpty()) item {
-                Text("${list.size} proyek", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-            }
+            if (all != null && all!!.isNotEmpty()) item { CountViewRow("${list.size} proyek", grid) { grid = it } }
             when {
                 all == null -> item { Empty("Memuat proyek…", Icons.Rounded.HourglassTop) }
                 list.isEmpty() -> item {
@@ -139,6 +138,7 @@ fun ProjectList(me: UserProfile, nav: NavHostController) {
                         Icons.Rounded.Architecture,
                     )
                 }
+                grid -> items(list.chunked(2), key = { r -> r.joinToString { it.id } }) { r -> GridRow(r) { p -> ProjectGridCard(p) { nav.navigate(Routes.project(p.id)) } } }
                 else -> items(list, key = { it.id }) { p -> Box(Modifier.padding(horizontal = 16.dp)) { ProjectCard(p) { nav.navigate(Routes.project(p.id)) } } }
             }
         }
@@ -207,6 +207,25 @@ fun ProjectCard(p: Project, onClick: () -> Unit) {
                 Avatar(p.ownerName.ifBlank { "Pemberi kerja" }, 24, p.ownerPhoto, square = true)
                 Text(p.ownerName.ifBlank { "Pemberi kerja" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
+        }
+    }
+}
+
+/** Kartu ringkas untuk tampilan grid (2 kolom). */
+@Composable
+fun ProjectGridCard(p: Project, onClick: () -> Unit) {
+    AppCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(categoryIcon(p.category), categoryColor(p.category), 34)
+                Spacer(Modifier.weight(1f))
+                Text(p.category, style = MaterialTheme.typography.labelSmall, color = categoryColor(p.category), fontWeight = FontWeight.Bold)
+            }
+            Text(p.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(p.jobType.ifBlank { p.discipline }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(rupiah(p.budget), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+            Meta(Icons.Rounded.CalendarMonth, tanggal(p.deadline))
+            Meta(Icons.Rounded.Groups, "${p.offerCount} penawaran")
         }
     }
 }
@@ -504,6 +523,7 @@ fun UploadNoteDialog(title: String, noteLabel: String, requireNote: Boolean, all
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(note, { note = it.take(2000) }, label = { Text(noteLabel) }, modifier = Modifier.height(120.dp))
                 if (allowFiles) OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Lampirkan file (${uris.size})") }
+                if (allowFiles) PickedFiles(uris) { u -> uris = uris - u }
                 if (busy) Text("Mengunggah dan mengirim…")
             }
         },
@@ -560,13 +580,8 @@ fun PostProject(editId: String, me: UserProfile, nav: NavHostController) {
                 Text(if (deadline.isBlank()) "Pilih deadline" else "Deadline: ${tanggal(deadline)}")
             }
             Text("File referensi", style = MaterialTheme.typography.labelLarge)
-            files.forEach { f ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(f.name, modifier = Modifier.weight(1f), maxLines = 1)
-                    TextButton(onClick = { files = files - f }) { Text("Hapus") }
-                }
-            }
-            newUris.forEach { u -> Text("Baru: ${u.lastPathSegment ?: "file"}", style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+            if (files.isNotEmpty()) FileList(files, ctx) { f -> files = files - f }
+            PickedFiles(newUris) { u -> newUris = newUris - u }
             OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Tambah file (denah, gambar arsitek, data beban)") }
             Button(
                 enabled = !busy,

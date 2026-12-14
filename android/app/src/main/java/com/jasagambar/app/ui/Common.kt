@@ -364,12 +364,68 @@ fun Dropdown(label: String, value: String, options: List<String>, onChange: (Str
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FileList(files: List<FileRef>, ctx: Context) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        files.forEach { f ->
-            AssistChip(onClick = { openUrl(ctx, f.url) }, label = { Text(f.name.ifBlank { "File" }, maxLines = 1) })
+fun FileList(files: List<FileRef>, ctx: Context, onRemove: ((FileRef) -> Unit)? = null) {
+    val (images, others) = files.partition { isImageFile(it.type, it.name) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (images.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            images.forEach { f -> Thumb(f.url, f.name, { openUrl(ctx, f.url) }, onRemove?.let { { it(f) } }) }
         }
+        others.forEach { f ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AssistChip(onClick = { openUrl(ctx, f.url) }, label = { Text(f.name.ifBlank { "File" }, maxLines = 1) }, modifier = Modifier.weight(1f, fill = false))
+                if (onRemove != null) androidx.compose.material3.IconButton(onClick = { onRemove(f) }) { Icon(Icons.Rounded.Close, "Hapus") }
+            }
+        }
+    }
+}
+
+/** File yang baru dipilih (belum diunggah): foto tampil sebagai gambar mini, file lain sebagai nama. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PickedFiles(uris: List<Uri>, onRemove: (Uri) -> Unit) {
+    if (uris.isEmpty()) return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val info = remember(uris) {
+        uris.map { u ->
+            val name = runCatching {
+                ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull() ?: u.lastPathSegment ?: "file"
+            Triple(u, name, isImageFile(ctx.contentResolver.getType(u) ?: "", name))
+        }
+    }
+    val (images, others) = info.partition { it.third }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (images.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            images.forEach { (u, name) -> Thumb(u, name, {}, { onRemove(u) }) }
+        }
+        others.forEach { (u, name) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Baru: $name", style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = Modifier.weight(1f))
+                androidx.compose.material3.IconButton(onClick = { onRemove(u) }) { Icon(Icons.Rounded.Close, "Hapus") }
+            }
+        }
+    }
+}
+
+fun isImageFile(type: String, name: String): Boolean =
+    type.startsWith("image/") || name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
+
+/** Gambar mini 96 dp: ketuk untuk membuka, tombol silang untuk menghapus (opsional). [model] bisa URL atau Uri lokal. */
+@Composable
+fun Thumb(model: Any, name: String, onClick: () -> Unit, onRemove: (() -> Unit)? = null) {
+    Box(Modifier.size(96.dp)) {
+        coil3.compose.AsyncImage(
+            model = model, contentDescription = name,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick),
+        )
+        if (onRemove != null) Surface(
+            onClick = onRemove, shape = CircleShape, color = Color.Black.copy(alpha = 0.55f),
+            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(24.dp),
+        ) { Icon(Icons.Rounded.Close, "Hapus", tint = Color.White, modifier = Modifier.padding(4.dp)) }
     }
 }
 

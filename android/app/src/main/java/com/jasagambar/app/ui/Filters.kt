@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.SwapVert
@@ -134,3 +136,43 @@ val EXPERIENCE = listOf("Semua pengalaman" to 0L, "1+ tahun" to 1L, "3+ tahun" t
 
 /** Tenggat "yyyy-MM-dd" sebagai angka untuk diurutkan; kosong ditaruh paling akhir. */
 fun deadlineKey(s: String): String = s.ifBlank { "9999-99-99" }
+
+/** Pilihan tampilan daftar/grid, diingat per layar di perangkat. */
+@Composable
+fun rememberGridView(key: String): androidx.compose.runtime.MutableState<Boolean> {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("tampilan", android.content.Context.MODE_PRIVATE) }
+    val state = remember { mutableStateOf(prefs.getBoolean(key, false)) }
+    androidx.compose.runtime.LaunchedEffect(state.value) { prefs.edit().putBoolean(key, state.value).apply() }
+    return state
+}
+
+/** Baris jumlah hasil + tombol ganti tampilan daftar / grid. */
+@Composable
+fun CountViewRow(text: String, grid: Boolean, onGrid: (Boolean) -> Unit) {
+    Row(Modifier.padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        ViewIcon(Icons.AutoMirrored.Rounded.ViewList, "Tampilan daftar", !grid) { onGrid(false) }
+        ViewIcon(Icons.Rounded.GridView, "Tampilan grid", grid) { onGrid(true) }
+    }
+}
+
+@Composable
+private fun ViewIcon(icon: ImageVector, desc: String, on: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(10.dp),
+        color = if (on) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+        modifier = Modifier.padding(start = 4.dp),
+    ) {
+        Icon(icon, desc, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(6.dp).size(20.dp))
+    }
+}
+
+/** Dua kartu per baris di dalam LazyColumn. */
+@Composable
+fun <T> GridRow(row: List<T>, card: @Composable (T) -> Unit) {
+    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        row.forEach { Box(Modifier.weight(1f)) { card(it) } }
+        repeat(2 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+    }
+}
