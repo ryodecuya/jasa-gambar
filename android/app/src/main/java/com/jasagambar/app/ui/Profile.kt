@@ -59,6 +59,10 @@ import com.jasagambar.app.data.Catalog
 import com.jasagambar.app.data.PortfolioItem
 import com.jasagambar.app.data.RatePackage
 import com.jasagambar.app.data.MAX_RATE_PACKAGES
+import com.jasagambar.app.data.ALERT_BIDANG
+import com.jasagambar.app.data.ALERT_SOFTWARE
+import com.jasagambar.app.data.ALERT_KEDUANYA
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.Add
 import com.jasagambar.app.data.PrivateInfo
 import com.jasagambar.app.data.ROLE_PEKERJA
@@ -94,6 +98,11 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
     }
     val pf = remember { androidx.compose.runtime.mutableStateListOf<PortfolioItem>().apply { addAll(p.portfolio) } }
     var addPf by remember { mutableStateOf(false) }
+    var jobAlert by remember { mutableStateOf(if (existing == null) role == ROLE_PEKERJA else p.jobAlert) }
+    var alertMode by remember { mutableStateOf(p.jobAlertMode) }
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (!ok) toast(ctx, "Izin notifikasi ditolak. Aktifkan di Pengaturan HP > Aplikasi > JasaGambar > Notifikasi.")
+    }
     var certs by remember { mutableStateOf(p.certs) }
     var company by remember { mutableStateOf(p.company) }
     var field by remember { mutableStateOf(p.field) }
@@ -171,6 +180,12 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
         CityField(city) { city = it }
         OutlinedTextField(phone, { phone = it.filter { c -> c.isDigit() || c == '+' }.take(16) }, label = { Text("Nomor HP / WhatsApp") }, supportingText = { Text("Tidak ditampilkan ke publik. Dipakai untuk tagihan rekber.") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true)
         OutlinedTextField(bio, { bio = it }, label = { Text(if (pekerja) "Tentang saya" else "Tentang perusahaan") }, modifier = Modifier.fillMaxWidth().height(130.dp))
+        if (pekerja) JobAlertCard(jobAlert, alertMode, soft.isEmpty(), onToggle = { on ->
+            jobAlert = on
+            if (on && android.os.Build.VERSION.SDK_INT >= 33 &&
+                androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }) { alertMode = it }
         if (pekerja) {
             Text("Portofolio gambar", style = MaterialTheme.typography.labelLarge)
             Text("Unggah contoh gambar (foto/PDF) yang pernah Anda buat. Tersimpan saat Anda menekan ${if (existing != null) "Simpan" else "Mulai"}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -200,6 +215,7 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
                                 headline = headline.trim(), categories = cats, disciplines = discs, software = soft,
                                 years = years.toLongOrNull() ?: 0, rates = ratePkgs, rate = ratePkgs.minOfOrNull { it.price } ?: 0,
                                 portfolio = if (pekerja) pf.toList() else p.portfolio, certs = certs.trim(),
+                                jobAlert = pekerja && jobAlert, jobAlertMode = alertMode,
                                 company = company.trim(), field = field.trim(),
                             )
                         )
@@ -217,6 +233,36 @@ fun SetupProfile(role: String, existing: UserProfile?, onDone: () -> Unit) {
         }
     }
     if (addPf) AddPortfolioDialog(onClose = { addPf = false }) { pf.add(it) }
+}
+
+@Composable
+private fun JobAlertCard(on: Boolean, mode: String, noSoftware: Boolean, onToggle: (Boolean) -> Unit, onMode: (String) -> Unit) {
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Notifikasi pekerjaan baru", style = MaterialTheme.typography.titleSmall)
+                    Text("Dapat push di HP saat ada proyek baru yang cocok dengan keahlian Anda. Ketuk notifikasinya untuk membuka proyek.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.Switch(checked = on, onCheckedChange = onToggle)
+            }
+            if (on) {
+                listOf(
+                    ALERT_BIDANG to "Cocok bidang/disiplin saya",
+                    ALERT_SOFTWARE to "Cocok software yang saya kuasai",
+                    ALERT_KEDUANYA to "Cocok bidang dan software sekaligus",
+                ).forEach { (k, label) ->
+                    Row(Modifier.fillMaxWidth().clickable { onMode(k) }, verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.RadioButton(selected = mode == k, onClick = { onMode(k) })
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                if (noSoftware && mode != ALERT_BIDANG) Text("Pilih software yang dikuasai di atas supaya pencocokan software berjalan.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
 }
 
 /** Isian paket tarif di formulir (teks mentah, dikonversi saat simpan). */

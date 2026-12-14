@@ -55,7 +55,7 @@ service cloud.firestore {
           && !k.hasAny(['ownerId', 'escrow', 'offerCount', 'createdAt'])
           && (
             (s0 == 'terbuka' && s1 == 'terbuka'
-              && k.hasOnly(['title', 'scope', 'budget', 'deadline', 'files', 'category', 'discipline', 'jobType', 'updatedAt']))
+              && k.hasOnly(['title', 'scope', 'budget', 'deadline', 'files', 'category', 'discipline', 'jobType', 'software', 'updatedAt']))
             || (s0 == 'terbuka' && s1 == 'menunggu_pembayaran'
               && k.hasOnly(['status', 'freelancerId', 'offerId', 'agreedPrice', 'agreedDays', 'updatedAt'])
               && offerMatches())

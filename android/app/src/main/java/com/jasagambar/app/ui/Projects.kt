@@ -270,6 +270,7 @@ fun ProjectDetail(id: String, me: UserProfile, nav: NavHostController) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconTile(categoryIcon(project.category), categoryColor(project.category), 52)
                 Tags(listOfNotNull(project.category, project.discipline.ifBlank { null }, project.jobType.ifBlank { null }))
+                if (project.software.isNotEmpty()) Text("Software: ${project.software.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(project.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
@@ -558,6 +559,7 @@ fun PostProject(editId: String, me: UserProfile, nav: NavHostController) {
     var cat by remember(e) { mutableStateOf(e?.category ?: "MEP") }
     var disc by remember(e) { mutableStateOf(e?.discipline ?: "") }
     var type by remember(e) { mutableStateOf(e?.jobType ?: "") }
+    var soft by remember(e) { mutableStateOf(e?.software ?: emptyList()) }
     var scope_ by remember(e) { mutableStateOf(e?.scope ?: "") }
     var budget by remember(e) { mutableStateOf(e?.budget?.takeIf { it > 0 }?.toString() ?: "") }
     var deadline by remember(e) { mutableStateOf(e?.deadline ?: "") }
@@ -574,6 +576,8 @@ fun PostProject(editId: String, me: UserProfile, nav: NavHostController) {
             SinglePick(Catalog.categories, cat) { cat = it; disc = ""; type = "" }
             Dropdown("Disiplin", disc, Catalog.disciplines[cat].orEmpty()) { disc = it }
             Dropdown("Jenis pekerjaan", type, Catalog.jobTypes[cat].orEmpty()) { type = it }
+            Text("Software yang dibutuhkan (opsional)", style = MaterialTheme.typography.labelLarge)
+            MultiPick(Catalog.software, soft) { soft = it }
             OutlinedTextField(scope_, { scope_ = it.take(4000) }, label = { Text("Lingkup pekerjaan") }, supportingText = { Text("Jumlah gambar, standar, format file, data yang sudah tersedia") }, modifier = Modifier.fillMaxWidth().height(160.dp))
             OutlinedTextField(budget, { budget = it.filter(Char::isDigit).take(11) }, label = { Text("Budget (Rp)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
             OutlinedButton(onClick = { pickDate(ctx, deadline) { deadline = it } }, modifier = Modifier.fillMaxWidth()) {
@@ -598,11 +602,11 @@ fun PostProject(editId: String, me: UserProfile, nav: NavHostController) {
                             val all = files + uploaded
                             if (e == null) {
                                 val id = Repo.newProjectId()
-                                Repo.createProject(id, Project(ownerName = me.shownName(), ownerPhoto = me.photoUrl, test = me.test, title = title.trim(), category = cat, discipline = disc, jobType = type, scope = scope_.trim(), budget = b, deadline = deadline, files = all))
+                                Repo.createProject(id, Project(ownerName = me.shownName(), ownerPhoto = me.photoUrl, test = me.test, title = title.trim(), category = cat, discipline = disc, jobType = type, software = soft, scope = scope_.trim(), budget = b, deadline = deadline, files = all))
                                 toast(ctx, "Proyek dipasang")
                                 nav.popBackStack(); nav.navigate(Routes.project(id))
                             } else {
-                                Repo.updateProject(e.id, mapOf("title" to title.trim(), "category" to cat, "discipline" to disc, "jobType" to type, "scope" to scope_.trim(), "budget" to b, "deadline" to deadline, "files" to all))
+                                Repo.updateProject(e.id, mapOf("title" to title.trim(), "category" to cat, "discipline" to disc, "jobType" to type, "software" to soft, "scope" to scope_.trim(), "budget" to b, "deadline" to deadline, "files" to all))
                                 toast(ctx, "Proyek diperbarui"); nav.popBackStack()
                             }
                         } catch (ex: Exception) { toast(ctx, errText(ex)) }

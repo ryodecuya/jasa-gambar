@@ -24,6 +24,10 @@ data class RatePackage(
 
 const val MAX_RATE_PACKAGES = 3
 
+const val ALERT_BIDANG = "bidang"
+const val ALERT_SOFTWARE = "software"
+const val ALERT_KEDUANYA = "keduanya"
+
 data class PortfolioItem(
     val url: String = "",
     val path: String = "",
@@ -51,6 +55,9 @@ data class UserProfile(
     val rates: List<RatePackage> = emptyList(),
     val certs: String = "",
     val portfolio: List<PortfolioItem> = emptyList(),
+    /** Push saat ada proyek baru yang cocok. Mode: [ALERT_BIDANG], [ALERT_SOFTWARE], atau [ALERT_KEDUANYA]. */
+    val jobAlert: Boolean = false,
+    val jobAlertMode: String = ALERT_BIDANG,
     // pemberi kerja
     val company: String = "",
     val field: String = "",
@@ -146,6 +153,8 @@ data class Project(
     val category: String = "",
     val discipline: String = "",
     val jobType: String = "",
+    /** Software yang dibutuhkan (opsional), dipakai untuk mencocokkan notifikasi pekerjaan baru. */
+    val software: List<String> = emptyList(),
     val scope: String = "",
     val budget: Long = 0,
     val deadline: String = "",

@@ -615,6 +615,40 @@ exports.pushOnMessage = onDocumentCreated("chats/{cid}/messages/{mid}", async (e
   else await notify(to, sender, text, { other: m.from, kind: "chat" });
 });
 
+// ---------- notifikasi pekerjaan baru ----------
+/** Apakah proyek [p] cocok dengan pekerja [u] menurut mode notifikasinya. */
+function jobMatches(p, u) {
+  const discs = Array.isArray(u.disciplines) ? u.disciplines : [];
+  const cats = Array.isArray(u.categories) ? u.categories : [];
+  const mySoft = Array.isArray(u.software) ? u.software : [];
+  const needSoft = Array.isArray(p.software) ? p.software : [];
+  // Bidang: disiplin sama; bila pekerja belum memilih disiplin di bidang itu, cukup bidangnya sama.
+  const discInCat = discs.some((d) => d === p.discipline);
+  const bidang = discInCat || (cats.includes(p.category) && !p.discipline) ||
+    (cats.includes(p.category) && !discs.length);
+  const software = needSoft.some((x) => mySoft.includes(x));
+  switch (u.jobAlertMode) {
+    case "software": return software;
+    // Keduanya: bidang wajib; software dicek hanya bila proyek mencantumkannya.
+    case "keduanya": return bidang && (needSoft.length === 0 || software);
+    default: return bidang;
+  }
+}
+
+exports.pushOnNewProject = onDocumentCreated("projects/{pid}", async (event) => {
+  const p = event.data.data() || {};
+  if (p.status !== "terbuka") return;
+  const snap = await db.collection("users").where("jobAlert", "==", true).get();
+  const targets = snap.docs.filter((d) => {
+    const u = d.data();
+    return u.role === "pekerja" && d.id !== p.ownerId && Boolean(u.test) === Boolean(p.test) && jobMatches(p, u);
+  });
+  const title = `Pekerjaan baru: ${[p.discipline, p.jobType].filter(Boolean).join(" · ") || p.category || "proyek"}`;
+  const body = `${p.title || "Proyek baru"} · Budget ${rupiah(Number(p.budget) || 0)}${p.deadline ? " · tenggat " + p.deadline : ""}`;
+  await Promise.all(targets.map((d) => notify(d.id, title, body, { projectId: event.params.pid, kind: "proyek" }).catch((e) => logger.warn("push proyek baru gagal", d.id, e.message))));
+  logger.info("pushOnNewProject", { project: event.params.pid, sent: targets.length });
+});
+
 exports.pushOnWithdrawal = onDocumentUpdated("withdrawals/{id}", async (event) => {
   const b = event.data.before.data() || {};
   const a = event.data.after.data() || {};
