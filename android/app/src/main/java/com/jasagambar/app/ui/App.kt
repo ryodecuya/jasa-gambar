@@ -215,7 +215,12 @@ fun Welcome(role: String, onRole: (String) -> Unit) {
                     busy = true
                     scope.launch {
                         try { signInWithGoogle(ctx) }
-                        catch (ce: GetCredentialCancellationException) { /* dibatalkan pengguna */ }
+                        catch (ce: GetCredentialCancellationException) {
+                            // Kode 16 / "reauth" = akun dipilih tetapi Google menolak aplikasi ini (SHA-1 belum terdaftar).
+                            val m = ce.message.orEmpty()
+                            if (m.contains("[16]") || m.contains("reauth", true) || m.contains("developer", true))
+                                toast(ctx, "Login Google ditolak: sidik jari SHA-1 aplikasi ini belum terdaftar di Firebase. ($m)")
+                        }
                         catch (ne: NoCredentialException) {
                             toast(ctx, "Akun Google tidak bisa dipakai untuk aplikasi ini. Pastikan ada akun Google di perangkat dan SHA-1 aplikasi sudah terdaftar di Firebase.")
                         }
