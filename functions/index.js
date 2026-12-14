@@ -29,7 +29,9 @@ const db = admin.firestore();
 const FieldValue = admin.firestore.FieldValue;
 
 // Jakarta. Harus sama dengan Repo.REGION di aplikasi Android.
-setGlobalOptions({ region: "asia-southeast2", maxInstances: 10 });
+// cpu "gcf_gen1" (CPU pecahan) + maxInstances kecil: hemat kuota CPU Cloud Run per region,
+// supaya deploy 20+ fungsi tidak gagal "Quota exceeded for total allowable CPU".
+setGlobalOptions({ region: "asia-southeast2", maxInstances: 3, cpu: "gcf_gen1", memory: "256MiB" });
 
 // Kunci Midtrans (Dashboard > Settings > Access Keys).
 const MIDTRANS_SERVER_KEY = defineSecret("MIDTRANS_SERVER_KEY");
